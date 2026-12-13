@@ -92,7 +92,7 @@ async def bootstrap(user: User = Depends(current_user)):
         fresh = await s.get(User, user.id)
     return {
         "user": {"name": user.first_name or "—", "tg": user.tg_id, "lang": user.lang, "balance": fresh.balance, "bonus": fresh.bonus_balance},
-        "cats": [{"id": c.id, "e": c.emoji, "n": {"uz": c.name_uz, "ru": c.name_ru, "en": c.name_en}} for c in cats],
+        "cats": [{"id": c.id, "s": c.slug, "e": c.emoji, "n": {"uz": c.name_uz, "ru": c.name_ru, "en": c.name_en}} for c in cats],
         "prods": [{"id": p.id, "cat": p.category_id, "n": {"uz": p.name_uz, "ru": p.name_ru, "en": p.name_en},
                    "d": {"uz": p.desc_uz, "ru": p.desc_ru, "en": p.desc_en}, "price": p.price, "stock": p.stock,
                    "needid": p.requires_game_id, "game": p.game, "min": p.min_qty, "max": p.max_qty, "sold": p.sold_count}

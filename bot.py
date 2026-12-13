@@ -13,7 +13,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, Message,
-                           ReplyKeyboardMarkup, WebAppInfo)
+                           MenuButtonWebApp, ReplyKeyboardMarkup, WebAppInfo)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import func, or_, select
 
@@ -73,8 +73,6 @@ def main_menu(lang, admin=False) -> ReplyKeyboardMarkup:
         [KeyboardButton(text=t(lang, "menu_ref")), KeyboardButton(text=t(lang, "menu_help"))],
     ]
     last = []
-    if config.WEBAPP_URL:
-        last.append(KeyboardButton(text=t(lang, "menu_app")))
     if admin:
         last.append(KeyboardButton(text=t(lang, "menu_admin")))
     if last:
@@ -153,7 +151,22 @@ class Guard(BaseMiddleware):
 
 
 # ---------------------------------------------------------------- start / language / subscription
+APP_BTN = {"uz": "✨ Do‘kon", "ru": "✨ Магазин", "en": "✨ Shop"}
+
+
+async def set_app_button(bot: Bot, tg_id: int, lang: str | None):
+    """Yozish maydoni yonidagi Mini App tugmasi (har bir foydalanuvchi tiliga mos)."""
+    if not config.WEBAPP_URL:
+        return
+    try:
+        await bot.set_chat_menu_button(chat_id=tg_id, menu_button=MenuButtonWebApp(
+            text=APP_BTN.get(lang or "uz", APP_BTN["uz"]), web_app=WebAppInfo(url=config.WEBAPP_URL + "/")))
+    except Exception as ex:
+        log.warning("Mini App menyu tugmasi o'rnatilmadi (%s): %s", tg_id, ex)
+
+
 async def send_menu(msg: Message, user: User):
+    await set_app_button(msg.bot, user.tg_id, user.lang)
     fresh = await get_user(user.tg_id) or user
     await msg.answer(t(user.lang, "welcome", name=e(user.first_name or ""), bal=money(fresh.balance, user.lang)),
                      reply_markup=main_menu(user.lang, await is_admin(user.tg_id)))

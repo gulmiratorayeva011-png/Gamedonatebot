@@ -21,6 +21,11 @@ h2{margin:6px 0 12px;font-size:22px}h3{margin:18px 0 8px;font-size:16px}h1{font-
 .chip{flex:none;border:1px solid var(--l);background:var(--c);color:var(--t);border-radius:99px;padding:8px 14px;font-size:14px}
 .chip.on{background:var(--g);color:#fff;border-color:transparent}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hs .pc{flex:none;width:150px}
+.cc{position:relative;height:116px;border-radius:22px;overflow:hidden;background:linear-gradient(135deg,var(--g1),var(--g2));padding:12px;display:flex;flex-direction:column;justify-content:flex-end;color:#fff;box-shadow:0 10px 24px rgba(0,0,0,.25);transition:transform .15s}
+.cc:active{transform:scale(.97)}.cc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cc:after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.6),transparent 65%)}
+.cc .ce{position:absolute;top:8px;right:12px;font-size:48px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35))}
+.cc b,.cc small{position:relative;z-index:1;font-size:15px}.cc small{opacity:.85;font-size:12px}
 .pc{position:relative;background:var(--c);border:1px solid var(--l);border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:6px;transition:transform .15s}
 .pc:active{transform:scale(.97)}.pe{width:46px;height:46px;border-radius:15px;background:var(--g);display:grid;place-items:center;font-size:24px}
 .pc b{font-size:14px}.pr{color:var(--a);font-weight:700}.bd{position:absolute;top:10px;right:10px;font-size:11px;font-style:normal;color:var(--bad)}
@@ -60,6 +65,8 @@ async function api(p,b){const o={headers:{'Content-Type':'application/json','X-I
 const r=await fetch('/api'+p,o);let j={};try{j=await r.json()}catch(e){}
 if(!r.ok){const d=j.detail;if(d&&d.code==='sub'){S.sub=d.channels;draw();throw'sub'}throw(typeof d==='string'?d:'err')}return j}
 async function load(){try{S.D=await api('/bootstrap');S.lang=S.D.user.lang||S.lang;S.sub=null;draw()}catch(e){if(e!=='sub')$('#v').innerHTML=`<div class="w"><div class="card">${esc(T(e))}</div></div>`}}
+const CL={roblox:['#ef4444','#f97316'],pubg:['#f59e0b','#b45309'],stars:['#fbbf24','#f59e0b'],premium:['#6366f1','#a855f7'],gifts:['#ec4899','#f43f5e'],standoff2:['#0ea5e9','#2563eb'],freefire:['#f97316','#dc2626'],brawl:['#eab308','#22c55e'],steam:['#1e3a8a','#0ea5e9']};
+const catCard=c=>{const k=CL[c.s]||['#7c3aed','#2563eb'],n=S.D.prods.filter(p=>p.cat==c.id).length;return `<div class="cc" data-a="cat" data-id="${c.id}" style="--g1:${k[0]};--g2:${k[1]}"><span class="ce">${c.e}</span><img src="/app/img/${c.s}.jpg" alt="" onerror="if(!this.dataset.t){this.dataset.t=1;this.src=this.src.replace('.jpg','.png')}else this.remove()"><b>${esc(N(c.n))}</b><small>📦 ${n}</small></div>`};
 const emo=id=>(S.D.cats.find(c=>c.id==id)||{e:'🛒'}).e;
 const pcard=p=>`<div class="pc" data-a="prod" data-id="${p.id}"><div class="pe">${emo(p.cat)}</div><b>${esc(N(p.n))}</b><div class="pr">${M(p.price)}</div>${p.stock===0?`<i class="bd">${T('out')}</i>`:''}</div>`;
 const sec=(t,a)=>a.length?`<h3>${t}</h3><div class="hs">${a.map(pcard).join('')}</div>`:'';
@@ -67,10 +74,10 @@ const ocard=o=>`<div class="card oc" data-a="ord" data-id="${o.pid}"><div class=
 function home(){const D=S.D,u=D.user,pop=[...D.prods].sort((a,b)=>b.sold-a.sold).slice(0,6),nw=D.prods.slice(0,6);
 return `<div class="w"><div class="top"><div class="logo">ISMOIL <span>DONATE</span></div><button class="ib" data-a="theme">${S.th==='dark'?'☀️':'🌙'}</button></div><h2>${T('hi')}, ${esc(u.name)} 👋</h2>
 <div class="bal"><small>${T('bal')}</small><h1>${M(u.balance)}</h1><div class="row"><span>🎁 ${T('bonus')}: <b>${M(u.bonus)}</b></span><button class="pill" data-a="tab" data-t="wallet">＋</button></div></div>
-<h3>${T('cats')}</h3><div class="chips">${D.cats.map(c=>`<button class="chip" data-a="cat" data-id="${c.id}">${c.e} ${esc(N(c.n))}</button>`).join('')}</div>${sec(T('pop'),pop)}${sec(T('nw'),nw)}
+<h3>${T('cats')}</h3><div class="grid">${D.cats.map(catCard).join('')}</div>${sec(T('pop'),pop)}${sec(T('nw'),nw)}
 <h3>${T('last')}</h3>${D.orders.slice(0,3).map(ocard).join('')||`<p class="mu">${T('none')}</p>`}</div>`}
-function grid(){const q=S.q.toLowerCase(),a=S.D.prods.filter(p=>(!S.cat||p.cat==S.cat)&&(!q||Object.values(p.n).some(x=>x.toLowerCase().includes(q))));return a.map(pcard).join('')||`<p class="mu">${T('none')}</p>`}
-function shop(){const D=S.D;return `<div class="w"><input id="q" class="inp" placeholder="🔎 ${T('search')}" value="${esc(S.q)}"><div class="chips"><button class="chip ${!S.cat?'on':''}" data-a="cat" data-id="0">${T('all')}</button>${D.cats.map(c=>`<button class="chip ${S.cat==c.id?'on':''}" data-a="cat" data-id="${c.id}">${c.e} ${esc(N(c.n))}</button>`).join('')}</div><div id="grid" class="grid">${grid()}</div></div>`}
+function grid(){const q=S.q.toLowerCase();if(!S.cat&&!q)return S.D.cats.map(catCard).join('');const a=S.D.prods.filter(p=>(!S.cat||p.cat==S.cat)&&(!q||Object.values(p.n).some(x=>x.toLowerCase().includes(q))));return a.map(pcard).join('')||`<p class="mu">${T('none')}</p>`}
+function shop(){const D=S.D;return `<div class="w"><input id="q" class="inp" placeholder="🔎 ${T('search')}" value="${esc(S.q)}">${S.cat?`<button class="chip on" data-a="cat" data-id="0" style="margin:4px 0 10px">← ${T('all')} · ${esc(N(D.cats.find(c=>c.id==S.cat).n))}</button>`:''}<div id="grid" class="grid">${grid()}</div></div>`}
 const orders=()=>`<div class="w"><h2>${T('orders')}</h2>${S.D.orders.map(ocard).join('')||`<p class="mu">${T('none')}</p>`}</div>`;
 function wallet(){const u=S.D.user;return `<div class="w"><h2>${T('wallet')}</h2><div class="bal"><small>${T('bal')}</small><h1>${M(u.balance)}</h1><div class="mu">🎁 ${T('bonus')}: <b>${M(u.bonus)}</b></div></div><div class="card"><b>➕ ${T('topup')}</b><p class="mu">${T('topinfo')}</p><button class="btn" data-a="bot">${T('openbot')}</button></div><h3>${T('hist')}</h3>${S.D.hist.map(h=>`<div class="card row"><span>${esc(h.type)}<br><small class="mu">${h.date}</small></span><b class="${h.amount>0?'ok':'bad'}">${h.amount>0?'+':''}${M(h.amount)}</b></div>`).join('')||`<p class="mu">${T('none')}</p>`}</div>`}
 function profile(){const D=S.D,u=D.user,r=D.ref;return `<div class="w"><div class="card prof"><div class="av">${esc((u.name||'?')[0])}</div><div><b>${esc(u.name)}</b><div class="mu">ID ${u.tg}</div></div></div>
@@ -91,7 +98,7 @@ document.addEventListener('input',e=>{const i=e.target.id;if(i==='q'){S.q=e.targ
 document.addEventListener('click',async e=>{const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,d=el.dataset;
 try{
 if(a==='tab'){S.tab=d.t;S.open=null;draw();scrollTo(0,0)}
-else if(a==='cat'){S.cat=+d.id;if(S.tab!=='shop')S.tab='shop';draw()}
+else if(a==='cat'){S.cat=+d.id;S.q='';if(S.tab!=='shop')S.tab='shop';draw()}
 else if(a==='prod'){const p=S.D.prods.find(x=>x.id==d.id);if(p.stock===0)return;S.sh={p,qty:p.min,gid:'',nk:null,promo:'',err:null,busy:false,idem:rid()};sheet()}
 else if(a==='close'){S.sh=null;sheet()}
 else if(a==='q'){const s=S.sh;s.qty=Math.min(s.p.max,Math.max(s.p.min,s.qty+ +d.d));sheet()}

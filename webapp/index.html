@@ -1,0 +1,114 @@
+<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>ISMOIL DONATE</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0a0a14;--c:rgba(255,255,255,.06);--l:rgba(255,255,255,.1);--t:#f4f4ff;--m:#9b9cb8;--g:linear-gradient(135deg,#7c3aed,#2563eb);--a:#22d3ee;--ok:#34d399;--bad:#f87171;--w:#fbbf24}
+[data-t=light]{--bg:#f1f2fa;--c:rgba(255,255,255,.8);--l:rgba(20,20,60,.09);--t:#15152b;--m:#6b6c8a}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--t);min-height:100vh;padding:env(safe-area-inset-top) 0 96px}
+body:before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(520px 320px at 90% -5%,rgba(124,58,237,.38),transparent),radial-gradient(420px 320px at -10% 45%,rgba(37,99,235,.26),transparent)}
+.w{padding:14px 16px;animation:f .35s}@keyframes f{from{opacity:0;transform:translateY(8px)}}
+h2{margin:6px 0 12px;font-size:22px}h3{margin:18px 0 8px;font-size:16px}h1{font-size:30px;margin:4px 0}
+.mu{color:var(--m);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.card{background:var(--c);border:1px solid var(--l);border-radius:20px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:14px;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.row2{display:flex;gap:8px;margin:8px 0}.row2>*{flex:1}
+.top{display:flex;justify-content:space-between;align-items:center}
+.logo{font-weight:800;font-size:19px;letter-spacing:.5px}.logo span{background:var(--g);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ib{width:40px;height:40px;border-radius:14px;border:1px solid var(--l);background:var(--c);font-size:18px;color:var(--t)}
+.bal{background:var(--g);color:#fff;border-radius:24px;padding:18px;box-shadow:0 12px 32px rgba(99,60,230,.35);margin:8px 0}
+.bal small{opacity:.8}.bal .row{margin-top:6px;font-size:13px}.bal .mu{color:#e7e5ff}
+.pill{border:0;border-radius:99px;background:rgba(255,255,255,.22);color:#fff;padding:6px 14px;font-weight:600}.pill.bad{background:rgba(248,113,113,.2);color:var(--bad)}
+.chips,.hs{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}.chips::-webkit-scrollbar,.hs::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--l);background:var(--c);color:var(--t);border-radius:99px;padding:8px 14px;font-size:14px}
+.chip.on{background:var(--g);color:#fff;border-color:transparent}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hs .pc{flex:none;width:150px}
+.pc{position:relative;background:var(--c);border:1px solid var(--l);border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:6px;transition:transform .15s}
+.pc:active{transform:scale(.97)}.pe{width:46px;height:46px;border-radius:15px;background:var(--g);display:grid;place-items:center;font-size:24px}
+.pc b{font-size:14px}.pr{color:var(--a);font-weight:700}.bd{position:absolute;top:10px;right:10px;font-size:11px;font-style:normal;color:var(--bad)}
+.inp{width:100%;padding:13px 14px;border-radius:16px;border:1px solid var(--l);background:var(--c);color:var(--t);font:inherit;margin:6px 0;outline:0}
+.inp:focus{border-color:#7c3aed}
+.btn{display:block;width:100%;text-align:center;text-decoration:none;border:0;border-radius:16px;padding:14px;background:var(--g);color:#fff;font:600 15px inherit;margin:8px 0;box-shadow:0 8px 20px rgba(99,60,230,.3)}
+.btn.alt{background:var(--c);color:var(--t);border:1px solid var(--l);box-shadow:none}.btn:disabled{opacity:.5}.w100{width:100%}
+.st{font-size:12px;padding:3px 10px;border-radius:99px;background:var(--c)}.st.done{color:var(--ok)}.st.cancelled{color:var(--bad)}.st.pending{color:var(--w)}.st.processing{color:var(--a)}
+.oc{cursor:pointer}.okc{border-color:var(--ok)}.badc{border-color:var(--bad)}
+.nav{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;background:var(--c);border:1px solid var(--l);border-radius:26px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);padding:6px;z-index:5}
+.nav button{flex:1;border:0;background:none;color:var(--m);font-size:11px;padding:6px 0;border-radius:20px}.nav span{display:block;font-size:20px}
+.nav .on{background:var(--g);color:#fff}
+.prof{display:flex;gap:14px;align-items:center}.av{width:54px;height:54px;border-radius:50%;background:var(--g);display:grid;place-items:center;font-size:22px;font-weight:700;color:#fff}
+.seg{display:flex;gap:6px;margin:8px 0 12px}.seg button{flex:1;padding:10px;border-radius:14px;border:1px solid var(--l);background:none;color:var(--t)}.seg .on{background:var(--g);color:#fff;border-color:transparent}
+.lnk{padding:10px;border-radius:12px;background:rgba(124,58,237,.14);word-break:break-all;font-size:13px;margin:8px 0}.ref{border-color:rgba(124,58,237,.45)}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:8;animation:f .2s}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--bg);border-radius:28px 28px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow:auto;border-top:1px solid var(--l);animation:u .3s}
+@keyframes u{from{transform:translateY(100%)}}.grab{width:40px;height:4px;border-radius:9px;background:var(--l);margin:4px auto 10px}
+.qt{display:flex;align-items:center;gap:12px}.qt button{width:34px;height:34px;border-radius:12px;border:1px solid var(--l);background:var(--c);color:var(--t);font-size:18px}
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--g);color:#fff;padding:10px 18px;border-radius:99px;z-index:20;opacity:0;transition:.3s;pointer-events:none}#toast.s{opacity:1}
+.ld{display:grid;place-items:center;height:60vh}.sp{width:44px;height:44px;border-radius:50%;border:4px solid var(--l);border-top-color:#7c3aed;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+</style></head><body>
+<div id="v"><div class="ld"><div class="sp"></div></div></div><div id="nav" class="nav"></div><div id="sh"></div><div id="toast"></div>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand()}
+const $=s=>document.querySelector(s),ls={g:k=>{try{return localStorage.getItem(k)}catch(e){}},s:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const ST={pending:'⏳',processing:'🔄',done:'✅',cancelled:'❌'};
+const I={uz:{home:'Asosiy',shop:'Do‘kon',orders:'Buyurtmalar',wallet:'Hamyon',profile:'Profil',hi:'Salom',bal:'Balans',bonus:'Bonus',cats:'Kategoriyalar',all:'Hammasi',pop:'🔥 Mashhur',nw:'🆕 Yangi',last:'Oxirgi buyurtmalar',search:'Qidirish...',gid:'O‘yin ID',chk:'Tekshirish',nok:'Akkaunt topildi',nbad:'ID topilmadi',nna:'Tekshirib bo‘lmadi, buyurtma admin tekshiruvi bilan davom etadi',promo:'Promokod',pay:'Balansdan to‘lash',cancel:'Bekor qilish',pending:'Kutilmoqda',processing:'Jarayonda',done:'Bajarildi',cancelled:'Bekor qilindi',none:'Hozircha bo‘sh',topup:'Balansni to‘ldirish',topinfo:'To‘ldirish botdagi «Hamyon» bo‘limida: karta orqali to‘lab, chek rasmini yuborasiz.',openbot:'Botga o‘tish',hist:'Operatsiyalar',lang:'Til',theme:'Mavzu',dark:'Tungi',light:'Kunduzgi',ref:'Referal dasturi',refinfo:'Do‘stingiz birinchi xaridini bajarsa, siz {b} bonus olasiz',copy:'Nusxalash',copied:'Nusxalandi ✅',share:'Ulashish',inv:'Taklif qilinganlar',earn:'Olingan bonus',sup:'Operator bilan aloqa',sub:'Davom etish uchun kanallarga obuna bo‘ling',chk2:'Obunani tekshirish',cur:'so‘m',ok:'Buyurtma yaratildi',out:'Tugagan',err:'Xatolik yuz berdi',err_balance:'Balans yetarli emas',err_stock:'Mahsulot yetarli emas',err_unavail:'Mahsulot mavjud emas',promo_invalid:'Promokod yaroqsiz',promo_used:'Promokod allaqachon ishlatilgan',nick_invalid:'ID topilmadi',nick_unavail:'Tekshirib bo‘lmadi, qayta bosing',bad_id:'ID noto‘g‘ri',banned:'Siz bloklangansiz',open_in_telegram:'Mini App’ni Telegram ichida oching'},
+ru:{home:'Главная',shop:'Магазин',orders:'Заказы',wallet:'Кошелёк',profile:'Профиль',hi:'Привет',bal:'Баланс',bonus:'Бонус',cats:'Категории',all:'Все',pop:'🔥 Популярное',nw:'🆕 Новинки',last:'Последние заказы',search:'Поиск...',gid:'Игровой ID',chk:'Проверить',nok:'Аккаунт найден',nbad:'ID не найден',nna:'Не удалось проверить, заказ пойдёт на проверку админу',promo:'Промокод',pay:'Оплатить с баланса',cancel:'Отменить',pending:'Ожидает',processing:'В процессе',done:'Выполнен',cancelled:'Отменён',none:'Пока пусто',topup:'Пополнить баланс',topinfo:'Пополнение в боте, раздел «Кошелёк»: оплатите картой и отправьте фото чека.',openbot:'Перейти в бот',hist:'Операции',lang:'Язык',theme:'Тема',dark:'Тёмная',light:'Светлая',ref:'Реферальная программа',refinfo:'Когда друг совершит первую покупку, вы получите {b} бонусов',copy:'Копировать',copied:'Скопировано ✅',share:'Поделиться',inv:'Приглашено',earn:'Получено бонусов',sup:'Связь с оператором',sub:'Подпишитесь на каналы, чтобы продолжить',chk2:'Проверить подписку',cur:'сум',ok:'Заказ создан',out:'Нет в наличии',err:'Произошла ошибка',err_balance:'Недостаточно средств',err_stock:'Недостаточно товара',err_unavail:'Товар недоступен',promo_invalid:'Промокод недействителен',promo_used:'Промокод уже использован',nick_invalid:'ID не найден',nick_unavail:'Не удалось проверить, нажмите ещё раз',bad_id:'Неверный ID',banned:'Вы заблокированы',open_in_telegram:'Откройте Mini App внутри Telegram'},
+en:{home:'Home',shop:'Shop',orders:'Orders',wallet:'Wallet',profile:'Profile',hi:'Hi',bal:'Balance',bonus:'Bonus',cats:'Categories',all:'All',pop:'🔥 Popular',nw:'🆕 New',last:'Recent orders',search:'Search...',gid:'Game ID',chk:'Check',nok:'Account found',nbad:'ID not found',nna:'Could not verify, the order continues with admin review',promo:'Promo code',pay:'Pay from balance',cancel:'Cancel',pending:'Pending',processing:'Processing',done:'Completed',cancelled:'Cancelled',none:'Nothing here yet',topup:'Top up balance',topinfo:'Top up in the bot, «Wallet» section: pay by card and send the receipt photo.',openbot:'Open bot',hist:'Operations',lang:'Language',theme:'Theme',dark:'Dark',light:'Light',ref:'Referral program',refinfo:'When your friend makes a first purchase, you get {b} bonus',copy:'Copy',copied:'Copied ✅',share:'Share',inv:'Invited',earn:'Bonus earned',sup:'Contact operator',sub:'Subscribe to the channels to continue',chk2:'Check subscription',cur:'UZS',ok:'Order created',out:'Sold out',err:'Something went wrong',err_balance:'Insufficient balance',err_stock:'Not enough stock',err_unavail:'Product unavailable',promo_invalid:'Promo code is invalid',promo_used:'Promo code already used',nick_invalid:'ID not found',nick_unavail:'Could not verify, press again',bad_id:'Invalid ID',banned:'You are blocked',open_in_telegram:'Open the Mini App inside Telegram'}};
+let S={tab:'home',lang:ls.g('lg')||'uz',th:ls.g('th')||(tg&&tg.colorScheme)||'dark',D:null,cat:0,q:'',sh:null,sub:null,open:null};
+const T=k=>(I[S.lang]||I.uz)[k]||I.uz[k]||k,N=o=>o[S.lang]||o.uz||'';
+const M=n=>Number(n).toLocaleString('ru-RU')+' '+T('cur');
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const e=$('#toast');e.textContent=m;e.className='s';setTimeout(()=>e.className='',2200)}
+async function api(p,b){const o={headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''}};if(b){o.method='POST';o.body=JSON.stringify(b)}
+const r=await fetch('/api'+p,o);let j={};try{j=await r.json()}catch(e){}
+if(!r.ok){const d=j.detail;if(d&&d.code==='sub'){S.sub=d.channels;draw();throw'sub'}throw(typeof d==='string'?d:'err')}return j}
+async function load(){try{S.D=await api('/bootstrap');S.lang=S.D.user.lang||S.lang;S.sub=null;draw()}catch(e){if(e!=='sub')$('#v').innerHTML=`<div class="w"><div class="card">${esc(T(e))}</div></div>`}}
+const emo=id=>(S.D.cats.find(c=>c.id==id)||{e:'🛒'}).e;
+const pcard=p=>`<div class="pc" data-a="prod" data-id="${p.id}"><div class="pe">${emo(p.cat)}</div><b>${esc(N(p.n))}</b><div class="pr">${M(p.price)}</div>${p.stock===0?`<i class="bd">${T('out')}</i>`:''}</div>`;
+const sec=(t,a)=>a.length?`<h3>${t}</h3><div class="hs">${a.map(pcard).join('')}</div>`:'';
+const ocard=o=>`<div class="card oc" data-a="ord" data-id="${o.pid}"><div class="row"><b>${esc(o.name)}</b><span class="st ${o.status}">${ST[o.status]} ${T(o.status)}</span></div><div class="row mu"><span>#${o.pid}${o.gid?' · '+esc(o.gid):''}</span><span>${M(o.total)}</span></div>${S.open===o.pid?`<div class="row mu"><span>${o.date}${o.nick?' · '+esc(o.nick):''}</span>${o.status==='pending'?`<button class="pill bad" data-a="cx" data-id="${o.pid}">${T('cancel')}</button>`:''}</div>`:''}</div>`;
+function home(){const D=S.D,u=D.user,pop=[...D.prods].sort((a,b)=>b.sold-a.sold).slice(0,6),nw=D.prods.slice(0,6);
+return `<div class="w"><div class="top"><div class="logo">ISMOIL <span>DONATE</span></div><button class="ib" data-a="theme">${S.th==='dark'?'☀️':'🌙'}</button></div><h2>${T('hi')}, ${esc(u.name)} 👋</h2>
+<div class="bal"><small>${T('bal')}</small><h1>${M(u.balance)}</h1><div class="row"><span>🎁 ${T('bonus')}: <b>${M(u.bonus)}</b></span><button class="pill" data-a="tab" data-t="wallet">＋</button></div></div>
+<h3>${T('cats')}</h3><div class="chips">${D.cats.map(c=>`<button class="chip" data-a="cat" data-id="${c.id}">${c.e} ${esc(N(c.n))}</button>`).join('')}</div>${sec(T('pop'),pop)}${sec(T('nw'),nw)}
+<h3>${T('last')}</h3>${D.orders.slice(0,3).map(ocard).join('')||`<p class="mu">${T('none')}</p>`}</div>`}
+function grid(){const q=S.q.toLowerCase(),a=S.D.prods.filter(p=>(!S.cat||p.cat==S.cat)&&(!q||Object.values(p.n).some(x=>x.toLowerCase().includes(q))));return a.map(pcard).join('')||`<p class="mu">${T('none')}</p>`}
+function shop(){const D=S.D;return `<div class="w"><input id="q" class="inp" placeholder="🔎 ${T('search')}" value="${esc(S.q)}"><div class="chips"><button class="chip ${!S.cat?'on':''}" data-a="cat" data-id="0">${T('all')}</button>${D.cats.map(c=>`<button class="chip ${S.cat==c.id?'on':''}" data-a="cat" data-id="${c.id}">${c.e} ${esc(N(c.n))}</button>`).join('')}</div><div id="grid" class="grid">${grid()}</div></div>`}
+const orders=()=>`<div class="w"><h2>${T('orders')}</h2>${S.D.orders.map(ocard).join('')||`<p class="mu">${T('none')}</p>`}</div>`;
+function wallet(){const u=S.D.user;return `<div class="w"><h2>${T('wallet')}</h2><div class="bal"><small>${T('bal')}</small><h1>${M(u.balance)}</h1><div class="mu">🎁 ${T('bonus')}: <b>${M(u.bonus)}</b></div></div><div class="card"><b>➕ ${T('topup')}</b><p class="mu">${T('topinfo')}</p><button class="btn" data-a="bot">${T('openbot')}</button></div><h3>${T('hist')}</h3>${S.D.hist.map(h=>`<div class="card row"><span>${esc(h.type)}<br><small class="mu">${h.date}</small></span><b class="${h.amount>0?'ok':'bad'}">${h.amount>0?'+':''}${M(h.amount)}</b></div>`).join('')||`<p class="mu">${T('none')}</p>`}</div>`}
+function profile(){const D=S.D,u=D.user,r=D.ref;return `<div class="w"><div class="card prof"><div class="av">${esc((u.name||'?')[0])}</div><div><b>${esc(u.name)}</b><div class="mu">ID ${u.tg}</div></div></div>
+<div class="card"><b>🌐 ${T('lang')}</b><div class="seg">${[['uz','🇺🇿 UZ'],['ru','🇷🇺 RU'],['en','🇬🇧 EN']].map(([l,n])=>`<button class="${S.lang==l?'on':''}" data-a="lang" data-l="${l}">${n}</button>`).join('')}</div><b>🎨 ${T('theme')}</b><div class="seg"><button class="${S.th=='dark'?'on':''}" data-a="theme" data-v="dark">🌙 ${T('dark')}</button><button class="${S.th=='light'?'on':''}" data-a="theme" data-v="light">☀️ ${T('light')}</button></div></div>
+<div class="card ref"><b>🎁 ${T('ref')}</b><p class="mu">${T('refinfo').replace('{b}',M(r.bonus))}</p><div class="lnk">${esc(r.link)}</div><div class="row2"><button class="btn" data-a="copy">${T('copy')}</button><button class="btn alt" data-a="share">${T('share')}</button></div><div class="row mu"><span>👥 ${T('inv')}: <b>${r.count}</b></span><span>💎 ${T('earn')}: <b>${M(r.earned)}</b></span></div></div>
+<button class="btn alt" data-a="sup">💬 ${T('sup')}</button></div>`}
+function draw(){document.documentElement.dataset.t=S.th;const v=$('#v'),n=$('#nav');
+if(S.sub){n.innerHTML='';v.innerHTML=`<div class="w"><div class="card"><h3>📢 ${T('sub')}</h3>${S.sub.map(c=>`<a class="btn alt" href="${esc(c.url||'#')}" target="_blank">${esc(c.name)}</a>`).join('')}<button class="btn" data-a="re">${T('chk2')}</button></div></div>`;return}
+if(!S.D)return;v.innerHTML=({home,shop,orders,wallet,profile})[S.tab]();
+n.innerHTML=[['home','🏠'],['shop','🛍'],['orders','📦'],['wallet','👛'],['profile','👤']].map(([k,i])=>`<button class="${S.tab==k?'on':''}" data-a="tab" data-t="${k}"><span>${i}</span>${T(k)}</button>`).join('')}
+function sheet(){const s=S.sh,e=$('#sh');if(!s){e.innerHTML='';return}const p=s.p,nk=s.nk;
+e.innerHTML=`<div class="ov" data-a="close"></div><div class="sheet"><div class="grab"></div><h3 style="margin-top:4px">${emo(p.cat)} ${esc(N(p.n))}</h3><p class="mu">${esc(N(p.d))}</p><div class="row"><b class="pr" style="font-size:18px">${M(p.price)}</b>${p.max>p.min?`<div class="qt"><button data-a="q" data-d="-1">−</button><b>${s.qty}</b><button data-a="q" data-d="1">＋</button></div>`:''}</div>
+${p.needid?`<input id="gid" class="inp" placeholder="${T('gid')}" value="${esc(s.gid)}"><button class="btn alt" data-a="chk">${T('chk')}</button>${nk?`<div class="card ${nk.status==='ok'?'okc':'badc'}">${nk.status==='ok'?'✅ '+T('nok')+': <b>'+esc(nk.display)+'</b>':nk.status==='invalid'?'❌ '+T('nbad'):'⚠️ '+T('nna')}</div>`:''}`:''}
+<input id="pc" class="inp" placeholder="🎟 ${T('promo')}" value="${esc(s.promo)}">${s.err?`<div class="card badc">${esc(T(s.err))}</div>`:''}
+<button class="btn" data-a="buy" ${s.busy?'disabled':''}>${T('pay')} · ${M(p.price*s.qty)}</button></div>`}
+const rid=()=>(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)).replace(/-/g,'');
+document.addEventListener('input',e=>{const i=e.target.id;if(i==='q'){S.q=e.target.value;$('#grid').innerHTML=grid()}else if(S.sh){if(i==='gid'){S.sh.gid=e.target.value.trim();S.sh.nk=null}if(i==='pc')S.sh.promo=e.target.value.trim()}});
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,d=el.dataset;
+try{
+if(a==='tab'){S.tab=d.t;S.open=null;draw();scrollTo(0,0)}
+else if(a==='cat'){S.cat=+d.id;if(S.tab!=='shop')S.tab='shop';draw()}
+else if(a==='prod'){const p=S.D.prods.find(x=>x.id==d.id);if(p.stock===0)return;S.sh={p,qty:p.min,gid:'',nk:null,promo:'',err:null,busy:false,idem:rid()};sheet()}
+else if(a==='close'){S.sh=null;sheet()}
+else if(a==='q'){const s=S.sh;s.qty=Math.min(s.p.max,Math.max(s.p.min,s.qty+ +d.d));sheet()}
+else if(a==='chk'){const s=S.sh;if(!s.gid)return;try{s.nk=await api('/nick',{pid:s.p.id,game_id:s.gid})}catch(x){s.nk={status:'unavailable'}}sheet()}
+else if(a==='buy'){const s=S.sh;s.busy=true;s.err=null;sheet();
+try{const r=await api('/order',{pid:s.p.id,qty:s.qty,game_id:s.gid||null,skip:!!(s.nk&&s.nk.status==='unavailable'),promo:s.promo||null,idem:s.idem});
+S.sh=null;sheet();toast('✅ '+T('ok')+' #'+r.pid);tg&&tg.HapticFeedback&&tg.HapticFeedback.notificationOccurred('success');await load();S.tab='orders';draw()}
+catch(x){s.busy=false;if(x==='nick_unavail'){s.nk={status:'unavailable'}}else if(x==='nick_invalid'){s.nk={status:'invalid'}}else s.err=x==='sub'?null:x;if(x!=='sub')sheet()}}
+else if(a==='ord'){S.open=S.open===d.id?null:d.id;draw()}
+else if(a==='cx'){await api('/cancel',{pid:d.id});toast('✅');await load()}
+else if(a==='lang'){S.lang=d.l;ls.s('lg',d.l);S.D.user.lang=d.l;draw();api('/lang',{lang:d.l}).catch(()=>{})}
+else if(a==='theme'){S.th=d.v||(S.th==='dark'?'light':'dark');ls.s('th',S.th);draw()}
+else if(a==='copy'){try{await navigator.clipboard.writeText(S.D.ref.link);toast(T('copied'))}catch(x){tg&&tg.showAlert(S.D.ref.link)}}
+else if(a==='share'){const u='https://t.me/share/url?url='+encodeURIComponent(S.D.ref.link)+'&text='+encodeURIComponent('ISMOIL DONATE 🎮');tg?tg.openTelegramLink(u):open(u)}
+else if(a==='bot'){tg&&tg.openTelegramLink('https://t.me/'+S.D.bot);tg&&tg.close()}
+else if(a==='sup'){tg&&tg.openTelegramLink('https://t.me/'+S.D.bot+'?start=support');tg&&tg.close()}
+else if(a==='re'){await load()}
+}catch(x){if(x!=='sub')toast(T(typeof x==='string'?x:'err'))}});
+load();
+</script></body></html>

@@ -5,6 +5,11 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy import text
 
+import os
+
+from fastapi.staticfiles import StaticFiles
+
+import botctx
 import config
 from database import engine, init_db
 
@@ -23,6 +28,9 @@ async def lifespan(app: FastAPI):
         from bot import create_bot
         bot, dp = create_bot()
         await bot.delete_webhook(drop_pending_updates=False)
+        botctx.bot = bot
+        botctx.username = (await bot.get_me()).username
+        await setup_bot(bot)
         task = asyncio.create_task(dp.start_polling(bot, handle_signals=False))
         task.add_done_callback(lambda t: t.cancelled() or (t.exception() and log.error("Bot to'xtadi: %r", t.exception())))
         state["bot_task"] = task
@@ -37,6 +45,21 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
 
 
+async def setup_bot(bot):
+    """Buyruqlar ro'yxati va Mini App menyu tugmasi (xato bo'lsa ham bot ishlayveradi)."""
+    try:
+        from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
+        await bot.set_my_commands([BotCommand(command="start", description="🏠 Bosh menyu"),
+                                   BotCommand(command="order", description="🔎 Buyurtmani ID bo‘yicha topish"),
+                                   BotCommand(command="cancel", description="↩️ Bekor qilish")])
+        if config.WEBAPP_URL:
+            await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="✨ Do‘kon", web_app=WebAppInfo(url=config.WEBAPP_URL + "/")))
+        else:
+            log.warning("WEBAPP_URL aniqlanmadi (Railway'da Generate Domain qiling) — Mini App tugmasi qo'yilmadi")
+    except Exception as ex:
+        log.warning("Bot sozlamalari (commands/menu) o'rnatilmadi: %s", ex)
+
+
 app = FastAPI(title="ISMOIL DONATE API", lifespan=lifespan)
 
 
@@ -47,3 +70,16 @@ async def health():
     task = state["bot_task"]
     return {"status": "ok", "db": True, "bot_configured": bool(config.BOT_TOKEN),
             "bot_running": bool(task and not task.done())}
+
+
+from api import router as api_router  # noqa: E402
+
+app.include_router(api_router)
+
+
+@app.get("/")
+async def root():
+    return {"service": "ISMOIL DONATE", "miniapp": "/app/", "admin": "/app/admin.html", "health": "/health"}
+
+
+app.mount("/app", StaticFiles(directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "webapp"), html=True), name="app")

@@ -1,4 +1,4 @@
-# ISMOIL DONATE BOT — 1–2-bosqich (Bot yadrosi)
+# ISMOIL DONATE BOT — v2 (Bot + Mini App + Admin panel)
 
 ## Hozir ishlaydigan funksiyalar
 - /start, til tanlash (uz/ru/en), tilni profildan almashtirish
@@ -47,3 +47,22 @@ unzip -o ismoil_donate_bot_fixed.zip && bash deploy.sh
 ## Muhim
 - Railway'da replika soni 1 bo'lsin (bot polling rejimida).
 - Bu kod hali haqiqiy Telegram va Railway'da sinalmagan: birinchi ishga tushirishda loglarni kuzating.
+
+
+## v2 yangiliklari
+- **Mini App** (`/app/`): zamonaviy dizayn, dark/light, 3 til, do'kon, hamyon, buyurtmalar, profil, referal. initData serverda tekshiriladi.
+- **Admin panel botda**: bosh menyudagi «🛠 Admin panel» tugmasi (yoki /admin): statistika, buyurtmalar, mahsulotlar (qo'shish/narx/zaxira/yashirish), foydalanuvchilar (balans, ban, xabar), kanallar, promokodlar, referal bonusi, ommaviy xabar, murojaatlar.
+- **Admin Mini App** (`/app/admin.html`): statistika, buyurtma holatlari, mahsulot narxi/zaxirasi.
+- **Operator chat**: Yordam → «Operator bilan yozish». Admin xabarni oladi, «Javob berish» tugmasi bilan javob beradi (matn, rasm, hujjat).
+- **Referal**: havola, taklif qilinganlar, bonus birinchi xarid BAJARILGANDA beriladi. Bonus miqdori admin panelda.
+- **Kanallar** (admin panel → Kanallar): majburiy obuna (bir nechta), promokod kanali, buyurtmalar kanali. Bot kanalda admin bo'lsin.
+- **Promokod**: admin panelda yaratiladi, promokod kanaliga avtomatik post, xaridda «🎟 Promokod» tugmasi.
+- Bonus balans xaridda birinchi ishlatiladi. «Boshqa xizmatlar» kategoriyasi olib tashlandi.
+
+## Mini App manzili
+Railway'da **Generate Domain** qiling: `WEBAPP_URL` o'zi aniqlanadi (qo'lda yozish shart emas).
+Mini App: `https://DOMEN/app/` · Admin: `https://DOMEN/app/admin.html`
+
+## Hali yo'q
+Click/Payme/Uzum avtomatik to'lov, cashback, PDF chek, reyting, avtomatik yetkazib berish, moliyaviy hisobot/CSV, backup,
+admin rollari (hozir barcha adminlar teng huquqli), mahsulot rasmi yuklash.

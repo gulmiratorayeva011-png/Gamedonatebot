@@ -1,8 +1,8 @@
 import logging
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from config import DATABASE_URL, DB_SSL, ADMIN_IDS
-from models import Base, Category, Admin
+from config import ADMIN_IDS, DATABASE_URL, DB_SSL
+from models import Admin, Base, Category
 
 log = logging.getLogger("db")
 engine = create_async_engine(DATABASE_URL, pool_pre_ping=True, connect_args={"ssl": True} if DB_SSL else {})
@@ -18,19 +18,28 @@ CATEGORIES = [
     ("freefire", "🔥", "Free Fire", "Free Fire", "Free Fire"),
     ("brawl", "🥊", "Brawl Stars", "Brawl Stars", "Brawl Stars"),
     ("steam", "🎮", "Steam", "Steam", "Steam"),
-    ("other", "🛠", "Boshqa xizmatlar", "Другие услуги", "Other services"),
+]
+
+MIGRATIONS = [
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS bonus_used BIGINT DEFAULT 0",
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS promo_code VARCHAR(32)",
 ]
 
 
 async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if engine.dialect.name == "postgresql":
+            for ddl in MIGRATIONS:
+                await conn.execute(text(ddl))
     async with Session() as s:
         async with s.begin():
             have = {c.slug for c in (await s.scalars(select(Category))).all()}
             for i, (slug, emoji, uz, ru, en) in enumerate(CATEGORIES):
                 if slug not in have:
                     s.add(Category(slug=slug, emoji=emoji, name_uz=uz, name_ru=ru, name_en=en, sort=i))
+            # "Boshqa xizmatlar" kategoriyasi olib tashlandi
+            await s.execute(update(Category).where(Category.slug == "other").values(active=False))
             have_admins = {a.tg_id for a in (await s.scalars(select(Admin))).all()}
             for tg in ADMIN_IDS:
                 if tg not in have_admins:

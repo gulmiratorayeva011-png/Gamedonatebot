@@ -80,6 +80,8 @@ class Order(Base):
     game_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     nickname: Mapped[str | None] = mapped_column(String(128), nullable=True)
     nick_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    bonus_used: Mapped[int] = mapped_column(BigInteger, default=0)
+    promo_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
     idem_key: Mapped[str] = mapped_column(String(64), unique=True)
     channel_msg_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
@@ -261,3 +263,11 @@ class FinancialRecord(Base):
     ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
     note: Mapped[str | None] = mapped_column(String(256), nullable=True)
     created_at: Mapped[datetime] = _now()
+
+
+class PromoUse(Base):
+    __tablename__ = "promo_uses"
+    id: Mapped[int] = _id()
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    promo_id: Mapped[int] = mapped_column(ForeignKey("promocodes.id"), index=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"))

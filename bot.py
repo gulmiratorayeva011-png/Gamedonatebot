@@ -3,6 +3,7 @@ import logging
 import re
 import secrets
 from datetime import datetime
+from urllib.parse import quote
 
 from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
@@ -12,16 +13,16 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, Message,
-                           ReplyKeyboardMarkup)
+                           ReplyKeyboardMarkup, WebAppInfo)
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 import config
 from database import Session
 from i18n import all_t, loc, money, t
 from models import (Admin, Category, Channel, Order, Payment, Product, Referral, Transaction, User)
 from nickname import check_nickname
-from services import adjust_balance, change_status, create_order, resolve_payment
+from services import adjust_balance, change_status, check_promo, create_order, get_channel, ref_bonus, resolve_payment
 
 log = logging.getLogger("bot")
 router = Router()
@@ -32,6 +33,11 @@ _bot_username: str | None = None
 class Buy(StatesGroup):
     qty = State()
     gameid = State()
+    promo = State()
+
+
+class Shop(StatesGroup):
+    search = State()
 
 
 class Topup(StatesGroup):
@@ -60,12 +66,20 @@ def status_text(lang, st):
     return t(lang, f"st_{st}")
 
 
-def main_menu(lang) -> ReplyKeyboardMarkup:
-    return ReplyKeyboardMarkup(resize_keyboard=True, keyboard=[
+def main_menu(lang, admin=False) -> ReplyKeyboardMarkup:
+    rows = [
         [KeyboardButton(text=t(lang, "menu_shop")), KeyboardButton(text=t(lang, "menu_orders"))],
         [KeyboardButton(text=t(lang, "menu_wallet")), KeyboardButton(text=t(lang, "menu_profile"))],
-        [KeyboardButton(text=t(lang, "menu_help"))],
-    ])
+        [KeyboardButton(text=t(lang, "menu_ref")), KeyboardButton(text=t(lang, "menu_help"))],
+    ]
+    last = []
+    if config.WEBAPP_URL:
+        last.append(KeyboardButton(text=t(lang, "menu_app")))
+    if admin:
+        last.append(KeyboardButton(text=t(lang, "menu_admin")))
+    if last:
+        rows.append(last)
+    return ReplyKeyboardMarkup(resize_keyboard=True, keyboard=rows)
 
 
 def lang_kb(prefix="lang") -> InlineKeyboardMarkup:
@@ -140,19 +154,37 @@ class Guard(BaseMiddleware):
 
 # ---------------------------------------------------------------- start / language / subscription
 async def send_menu(msg: Message, user: User):
-    await msg.answer(t(user.lang, "welcome", name=e(user.first_name or "")), reply_markup=main_menu(user.lang))
+    fresh = await get_user(user.tg_id) or user
+    await msg.answer(t(user.lang, "welcome", name=e(user.first_name or ""), bal=money(fresh.balance, user.lang)),
+                     reply_markup=main_menu(user.lang, await is_admin(user.tg_id)))
+
+
+async def send_help(target: Message, user: User):
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=t(user.lang, "help_op"), callback_data="sup:start")]])
+    await target.answer(t(user.lang, "help", support=e(config.SUPPORT_USERNAME) or t(user.lang, "not_set")), reply_markup=kb)
+
+
+async def notify_referrer(bot: Bot, ref_tg: int, name: str):
+    r = await get_user(ref_tg)
+    if not r:
+        return
+    try:
+        await bot.send_message(ref_tg, t(r.lang, "ref_joined", name=e(name or "—"), bonus=money(await ref_bonus(), r.lang)))
+    except Exception:
+        pass
 
 
 @router.message(CommandStart())
 async def cmd_start(msg: Message, command: CommandObject, state: FSMContext, bot: Bot):
     await state.clear()
     fu = msg.from_user
+    arg = command.args or ""
+    ref, is_new = None, False
     async with Session() as s:
         async with s.begin():
             user = await s.scalar(select(User).where(User.tg_id == fu.id))
             if not user:
-                ref = None
-                arg = command.args or ""
+                is_new = True
                 if arg.startswith("ref") and arg[3:].isdigit() and int(arg[3:]) != fu.id:
                     if await s.scalar(select(User.id).where(User.tg_id == int(arg[3:]))):
                         ref = int(arg[3:])
@@ -162,6 +194,8 @@ async def cmd_start(msg: Message, command: CommandObject, state: FSMContext, bot
                     s.add(Referral(referrer_tg_id=ref, referred_tg_id=fu.id))
             else:
                 user.username, user.first_name = fu.username, fu.first_name
+    if is_new and ref:
+        await notify_referrer(bot, ref, fu.first_name)
     if not user.lang:
         return await msg.answer(t(None, "choose_lang"), reply_markup=lang_kb())
     if not await is_admin(fu.id):
@@ -169,6 +203,8 @@ async def cmd_start(msg: Message, command: CommandObject, state: FSMContext, bot
         if miss:
             return await msg.answer(t(user.lang, "sub_required"), reply_markup=sub_kb(user.lang, miss))
     await send_menu(msg, user)
+    if arg == "support":
+        await send_help(msg, user)
 
 
 @router.callback_query(F.data.startswith("lang:"))
@@ -219,6 +255,8 @@ async def show_categories(target: Message, user: User, edit=False):
     for c in cats:
         b.button(text=f"{c.emoji} {loc(c, 'name', user.lang)}", callback_data=f"cat:{c.id}")
     b.adjust(2)
+    b.row(InlineKeyboardButton(text=t(user.lang, "popular"), callback_data="pop"),
+          InlineKeyboardButton(text=t(user.lang, "search_btn"), callback_data="srch"))
     if edit:
         await target.edit_text(t(user.lang, "categories"), reply_markup=b.as_markup())
     else:
@@ -229,6 +267,49 @@ async def show_categories(target: Message, user: User, edit=False):
 async def cb_shop(cb: CallbackQuery, user: User):
     await show_categories(cb.message, user, edit=True)
     await cb.answer()
+
+
+def prod_list(prods, lang, back="shop"):
+    b = InlineKeyboardBuilder()
+    for p in prods:
+        b.button(text=f"{loc(p, 'name', lang)} — {money(p.price, lang)}", callback_data=f"prod:{p.id}")
+    b.button(text=t(lang, "back"), callback_data=back)
+    b.adjust(1)
+    return b.as_markup()
+
+
+@router.callback_query(F.data == "pop")
+async def cb_pop(cb: CallbackQuery, user: User):
+    async with Session() as s:
+        prods = (await s.scalars(select(Product).where(Product.active.is_(True), Product.stock != 0)
+                                 .order_by(Product.sold_count.desc(), Product.id.desc()).limit(8))).all()
+    if not prods:
+        return await cb.answer(t(user.lang, "no_products"), show_alert=True)
+    await cb.message.edit_text(t(user.lang, "popular"), reply_markup=prod_list(prods, user.lang))
+    await cb.answer()
+
+
+@router.callback_query(F.data == "srch")
+async def cb_srch(cb: CallbackQuery, user: User, state: FSMContext):
+    await state.set_state(Shop.search)
+    await cb.message.answer(t(user.lang, "search_enter"))
+    await cb.answer()
+
+
+@router.message(Shop.search, ~F.text.startswith("/"))
+async def got_search(msg: Message, user: User, state: FSMContext):
+    q = (msg.text or "").strip()[:40]
+    await state.clear()
+    if len(q) < 2:
+        return await msg.answer(t(user.lang, "search_none"))
+    like = f"%{q}%"
+    async with Session() as s:
+        prods = (await s.scalars(select(Product).where(
+            Product.active.is_(True), or_(Product.name_uz.ilike(like), Product.name_ru.ilike(like), Product.name_en.ilike(like))
+        ).limit(10))).all()
+    if not prods:
+        return await msg.answer(t(user.lang, "search_none"))
+    await msg.answer(t(user.lang, "search_res"), reply_markup=prod_list(prods, user.lang))
 
 
 @router.callback_query(F.data.startswith("cat:"))
@@ -366,15 +447,52 @@ async def cb_nick(cb: CallbackQuery, user: User, state: FSMContext):
 async def show_summary(target: Message, user: User, state: FSMContext, p: Product):
     d = await state.get_data()
     qty = d.get("qty", 1)
+    base = p.price * qty
+    disc = 0
+    if d.get("promo"):
+        async with Session() as s:
+            _, disc, err = await check_promo(s, user.id, d["promo"], base)
+        if err:
+            disc = 0
+            await state.update_data(promo=None)
     game = ""
     if d.get("game_id"):
-        game = f"ID: <code>{e(d['game_id'])}</code>" + (f" ({e(d['nickname'])})" if d.get("nickname") else " ⚠️") + "\n"
-    kb = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text=t(user.lang, "confirm"), callback_data=f"ok:{d['token']}"),
-        InlineKeyboardButton(text=t(user.lang, "cancel"), callback_data="abort"),
-    ]])
+        game = f"🆔 ID: <code>{e(d['game_id'])}</code>" + (f" ({e(d['nickname'])})" if d.get("nickname") else " ⚠️") + "\n"
+    if disc:
+        game += f"🎟 {e(d['promo'])}: −{money(disc, user.lang)}\n"
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=t(user.lang, "confirm"), callback_data=f"ok:{d['token']}"),
+         InlineKeyboardButton(text=t(user.lang, "cancel"), callback_data="abort")],
+        [InlineKeyboardButton(text=t(user.lang, "promo_btn"), callback_data="promo")],
+    ])
     await target.answer(t(user.lang, "summary", name=e(loc(p, "name", user.lang)), qty=qty,
-                          total=money(p.price * qty, user.lang), game=game), reply_markup=kb)
+                          total=money(base - disc, user.lang), game=game), reply_markup=kb)
+
+
+@router.callback_query(F.data == "promo")
+async def cb_promo(cb: CallbackQuery, user: User, state: FSMContext):
+    d = await state.get_data()
+    if not d.get("pid"):
+        return await cb.answer(t(user.lang, "err_session"), show_alert=True)
+    await state.set_state(Buy.promo)
+    await cb.message.answer(t(user.lang, "promo_enter"))
+    await cb.answer()
+
+
+@router.message(Buy.promo, ~F.text.startswith("/"))
+async def got_promo(msg: Message, user: User, state: FSMContext):
+    d = await state.get_data()
+    async with Session() as s:
+        p = await s.get(Product, d.get("pid"))
+        if not p:
+            await state.clear()
+            return await msg.answer(t(user.lang, "err_session"))
+        _, disc, err = await check_promo(s, user.id, msg.text or "", p.price * d.get("qty", 1))
+    if err:
+        return await msg.answer(t(user.lang, err))
+    await state.update_data(promo=(msg.text or "").strip().upper())
+    await state.set_state(None)
+    await show_summary(msg, user, state, p)
 
 
 @router.callback_query(F.data == "abort")
@@ -395,7 +513,7 @@ async def cb_confirm(cb: CallbackQuery, user: User, state: FSMContext, bot: Bot)
     await cb.message.edit_reply_markup(reply_markup=None)
     async with Session() as s:
         order, err = await create_order(s, user.id, d["pid"], d.get("qty", 1), d.get("game_id"), d.get("nickname"),
-                                        bool(d.get("verified")), f"{user.tg_id}:{token}")
+                                        bool(d.get("verified")), f"{user.tg_id}:{token}", promo_code=d.get("promo"))
     if err:
         await cb.message.answer(t(user.lang, err))
         return await cb.answer()
@@ -440,22 +558,37 @@ async def notify_admins_new_order(bot: Bot, o: Order, user: User):
             log.warning("Adminga yuborib bo'lmadi %s: %s", tg, ex)
 
 
+def channel_text(o: Order, tg_id) -> str:
+    gid = f"\n🆔 O‘yin ID: <code>{e(o.game_id)}</code>\n👤 Nickname: {e(o.nickname) if o.nickname else '—'}" if o.game_id else ""
+    return (f"🧾 <b>Buyurtma <code>{o.public_id}</code></b>\n👤 Foydalanuvchi ID: <code>{tg_id}</code>\n"
+            f"📦 {e(o.product_name)} × {o.qty}\n💰 {money(o.total)}{gid}\n"
+            f"📌 {t('uz', 'st_' + o.status)}\n🕒 {o.created_at:%Y-%m-%d %H:%M}")
+
+
 async def post_order_channel(bot: Bot, o: Order, user: User | None = None):
-    """Buyurtmalar kanaliga post yuboradi yoki holat o'zgarsa tahrirlaydi."""
-    if not config.ORDERS_CHANNEL_ID:
+    """Buyurtmalar kanaliga post yuboradi, holat o'zgarsa tahrirlaydi."""
+    ch = await get_channel("orders")
+    chat = ch.chat_id if ch else config.ORDERS_CHANNEL_ID
+    if not chat:
         return
-    text = admin_order_text(o, user)
     try:
+        tg = user.tg_id if user else (await get_user_by_id(o.user_id)).tg_id
+        text = channel_text(o, tg)
         if o.channel_msg_id:
-            await bot.edit_message_text(text, chat_id=config.ORDERS_CHANNEL_ID, message_id=o.channel_msg_id)
+            await bot.edit_message_text(text, chat_id=chat, message_id=o.channel_msg_id)
         else:
-            m = await bot.send_message(config.ORDERS_CHANNEL_ID, text)
+            m = await bot.send_message(chat, text)
             async with Session() as s:
                 async with s.begin():
                     row = await s.scalar(select(Order).where(Order.id == o.id))
                     row.channel_msg_id = m.message_id
     except Exception as ex:
         log.warning("Buyurtmalar kanaliga yozib bo'lmadi: %s", ex)
+
+
+async def get_user_by_id(uid: int):
+    async with Session() as s:
+        return await s.get(User, uid)
 
 
 async def notify_user_status(bot: Bot, o: Order):
@@ -468,18 +601,37 @@ async def notify_user_status(bot: Bot, o: Order):
     return u
 
 
+async def apply_status(bot: Bot, pid: str, status: str):
+    """Holatni o'zgartiradi, foydalanuvchi va kanalni yangilaydi, referal bonusini xabar qiladi."""
+    async with Session() as s:
+        o, err = await change_status(s, pid, status)
+    if err:
+        return o, err
+    u = await notify_user_status(bot, o)
+    await post_order_channel(bot, o, u)
+    rn = getattr(o, "_ref_notify", None)
+    if rn:
+        r = await get_user(rn[0])
+        try:
+            await bot.send_message(rn[0], t(r.lang if r else None, "ref_bonus_got", amount=money(rn[1], r.lang if r else "uz")))
+        except Exception:
+            pass
+    return o, None
+
+
 @router.callback_query(F.data.startswith("adm:"))
 async def cb_admin_order(cb: CallbackQuery, bot: Bot):
     if not await is_admin(cb.from_user.id):
         return await cb.answer("⛔", show_alert=True)
     _, st, pid = cb.data.split(":")
-    async with Session() as s:
-        o, err = await change_status(s, pid, st)
+    o, err = await apply_status(bot, pid, st)
     if err:
         return await cb.answer("❌ " + t("uz", err), show_alert=True)
-    u = await notify_user_status(bot, o)
-    await post_order_channel(bot, o, u)
-    await cb.message.edit_text(admin_order_text(o, u), reply_markup=admin_order_kb(o.public_id, o.status))
+    u = await get_user_by_id(o.user_id)
+    try:
+        await cb.message.edit_text(admin_order_text(o, u), reply_markup=admin_order_kb(o.public_id, o.status))
+    except Exception:
+        pass
     await cb.answer("OK")
 
 
@@ -670,7 +822,35 @@ async def cb_chlang(cb: CallbackQuery):
 
 @router.message(F.text.in_(all_t("menu_help")))
 async def help_(msg: Message, user: User):
-    await msg.answer(t(user.lang, "help", support=e(config.SUPPORT_USERNAME) or t(user.lang, "not_set")))
+    await send_help(msg, user)
+
+
+async def bot_username(bot: Bot) -> str:
+    global _bot_username
+    if not _bot_username:
+        _bot_username = (await bot.get_me()).username
+    return _bot_username
+
+
+@router.message(F.text.in_(all_t("menu_ref")))
+async def referral(msg: Message, user: User, bot: Bot):
+    link = f"https://t.me/{await bot_username(bot)}?start=ref{user.tg_id}"
+    async with Session() as s:
+        refs = await s.scalar(select(func.count(Referral.id)).where(Referral.referrer_tg_id == user.tg_id))
+        earned = await s.scalar(select(func.coalesce(func.sum(Referral.bonus_paid), 0)).where(Referral.referrer_tg_id == user.tg_id))
+    share = f"https://t.me/share/url?url={quote(link)}&text={quote(t(user.lang, 'ref_share_text'))}"
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=t(user.lang, "ref_share"), url=share)]])
+    await msg.answer(t(user.lang, "ref_text", bonus=money(await ref_bonus(), user.lang), refs=refs or 0,
+                       earned=money(earned or 0, user.lang), link=link), reply_markup=kb)
+
+
+@router.message(F.text.in_(all_t("menu_app")))
+async def open_app(msg: Message, user: User):
+    if not config.WEBAPP_URL:
+        return await msg.answer("⚠️ Mini App manzili sozlanmagan.")
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+        text=t(user.lang, "open_app"), web_app=WebAppInfo(url=config.WEBAPP_URL + "/"))]])
+    await msg.answer("✨ <b>ISMOIL DONATE</b> Mini App", reply_markup=kb)
 
 
 # ---------------------------------------------------------------- admin commands
@@ -680,8 +860,8 @@ async def admin_only(msg: Message) -> bool:
     return True
 
 
-@router.message(Command("admin"))
-async def cmd_admin(msg: Message):
+@router.message(Command("adminhelp"))
+async def cmd_adminhelp(msg: Message):
     if not await admin_only(msg):
         return
     await msg.answer(
@@ -851,4 +1031,8 @@ def create_bot():
     dp.message.outer_middleware(Guard())
     dp.callback_query.outer_middleware(Guard())
     dp.include_router(router)
+    from admin import router as admin_router
+    from support import router as support_router
+    dp.include_router(admin_router)
+    dp.include_router(support_router)
     return bot, dp

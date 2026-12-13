@@ -1,0 +1,28 @@
+<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Admin</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0a0a14;--c:rgba(255,255,255,.06);--l:rgba(255,255,255,.1);--t:#f4f4ff;--m:#9b9cb8;--g:linear-gradient(135deg,#7c3aed,#2563eb);--ok:#34d399;--bad:#f87171}
+@media(prefers-color-scheme:light){:root{--bg:#f1f2fa;--c:rgba(255,255,255,.85);--l:rgba(20,20,60,.09);--t:#15152b;--m:#6b6c8a}}
+*{box-sizing:border-box;margin:0}body{font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--t);padding:calc(12px + env(safe-area-inset-top)) 14px 40px}
+h2{margin:4px 0 12px}.mu{color:var(--m);font-size:13px}.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--c);border:1px solid var(--l);border-radius:18px;padding:14px;margin:8px 0}.card b.n{display:block;font-size:20px;margin-top:2px}
+.tabs{display:flex;gap:6px;margin:12px 0}.tabs button,.b{flex:1;border:1px solid var(--l);background:var(--c);color:var(--t);border-radius:14px;padding:10px;font:inherit}
+.tabs .on{background:var(--g);color:#fff;border-color:transparent}.row{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.acts{display:flex;gap:6px;margin-top:10px}.b.ok{color:var(--ok)}.b.bad{color:var(--bad)}input{width:90px;padding:8px;border-radius:10px;border:1px solid var(--l);background:var(--c);color:var(--t)}
+</style></head><body><h2>🛠 Admin</h2><div id="st" class="g"></div>
+<div class="tabs"><button id="t1" class="on">📦</button><button id="t2">✅</button><button id="t3">🛍</button></div><div id="v"></div>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;if(tg){tg.ready();tg.expand()}
+const $=s=>document.querySelector(s),M=n=>Number(n).toLocaleString('ru-RU')+' so‘m',esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SL={pending:'⏳ Kutilmoqda',processing:'🔄 Jarayonda',done:'✅ Bajarildi',cancelled:'❌ Bekor'};let tab=1;
+async function api(p,b){const o={headers:{'Content-Type':'application/json','X-Init-Data':(tg&&tg.initData)||''}};if(b){o.method='POST';o.body=JSON.stringify(b)}const r=await fetch('/api'+p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw(typeof j.detail==='string'?j.detail:'err');return j}
+async function stats(){try{const s=await api('/admin/stats');$('#st').innerHTML=[['👥 Foydalanuvchilar',s.users],['⏳ Kutilayotgan',s.pending],['📦 Buyurtmalar',s.orders],['💰 Bugun',M(s.today)],['📅 Shu oy',M(s.month)],['🏦 Jami',M(s.total)]].map(([k,v])=>`<div class="card"><span class="mu">${k}</span><b class="n">${v}</b></div>`).join('')}catch(e){$('#v').innerHTML='<div class="card">⛔ '+esc(e)+'</div>'}}
+function btns(o){const a=[];if(o.status==='pending')a.push(['processing','🔄','']);if(o.status==='pending'||o.status==='processing'){a.push(['done','✅','ok']);a.push(['cancelled','❌','bad'])}return a.map(([s,i,c])=>`<button class="b ${c}" data-p="${o.pid}" data-s="${s}">${i}</button>`).join('')}
+async function show(){const v=$('#v');['t1','t2','t3'].forEach((id,i)=>$('#'+id).className=tab==i+1?'on':'');
+try{if(tab<3){const l=await api('/admin/orders?status='+(tab==1?'active':'done'));v.innerHTML=l.map(o=>`<div class="card"><div class="row"><b>#${o.pid}</b><span class="mu">${SL[o.status]}</span></div><div>${esc(o.name)} × ${o.qty} · ${M(o.total)}</div><div class="mu">${esc(o.user)} ${o.utg||''} · ${o.date}</div>${o.gid?`<div class="mu">ID: ${esc(o.gid)} ${o.nick?'('+esc(o.nick)+')':'⚠️'}</div>`:''}<div class="acts">${btns(o)}</div></div>`).join('')||'<p class="mu">Bo‘sh</p>'}
+else{const l=await api('/admin/products');v.innerHTML=l.map(p=>`<div class="card"><div class="row"><b>${p.id}. ${esc(p.name)}</b><button class="b" data-t="${p.id}" data-v="${p.active?0:1}" style="flex:none">${p.active?'👁 faol':'🚫 yashirin'}</button></div><div class="row" style="margin-top:8px"><span class="mu">Narx</span><input type="number" value="${p.price}" data-pr="${p.id}"></div><div class="row" style="margin-top:6px"><span class="mu">Zaxira (-1 = cheksiz)</span><input type="number" value="${p.stock}" data-sk="${p.id}"></div></div>`).join('')||'<p class="mu">Bo‘sh</p>'}}catch(e){v.innerHTML='<div class="card">⛔ '+esc(e)+'</div>'}}
+$('#t1').onclick=()=>{tab=1;show()};$('#t2').onclick=()=>{tab=2;show()};$('#t3').onclick=()=>{tab=3;show()};
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.p){if(b.dataset.s==='cancelled'&&!confirm('Bekor qilinsinmi? Pul qaytariladi.'))return;await api('/admin/status',{pid:b.dataset.p,status:b.dataset.s});stats();show()}else if(b.dataset.t){await api('/admin/product',{id:+b.dataset.t,active:b.dataset.v==='1'});show()}}catch(x){alert(x)}});
+document.addEventListener('change',async e=>{const i=e.target;try{if(i.dataset.pr)await api('/admin/product',{id:+i.dataset.pr,price:+i.value});if(i.dataset.sk)await api('/admin/product',{id:+i.dataset.sk,stock:+i.value})}catch(x){alert(x);show()}});
+stats();show();
+</script></body></html>

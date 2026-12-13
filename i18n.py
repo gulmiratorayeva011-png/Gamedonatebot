@@ -156,3 +156,63 @@ def money(n: int, lang: str = "uz") -> str:
 
 def loc(obj, field: str, lang: str | None) -> str:
     return getattr(obj, f"{field}_{lang or 'uz'}", None) or getattr(obj, f"{field}_uz")
+
+
+# ---------------------------------------------------------------- v2 qo'shimchalar
+T["uz"].update({
+ "menu_ref": "🎁 Referal", "menu_app": "📱 Mini App", "menu_admin": "🛠 Admin panel",
+ "open_app": "📱 Ochish", "help": "🆘 <b>Yordam</b>\n\n1️⃣ Do‘kondan mahsulot tanlang\n2️⃣ ID kiriting va tasdiqlang\n3️⃣ Balansdan to‘lang\n\nSavolingiz bormi? Operatorga yozing 👇\nKontakt: {support}",
+ "help_op": "💬 Operator bilan yozish",
+ "welcome": "✨ <b>ISMOIL DONATE</b>\n\nSalom, <b>{name}</b>! 👋\n💰 Balans: <b>{bal}</b>\n\nO‘yin donatlari, Telegram Stars va Premium — tez va xavfsiz. Menyudan tanlang 👇",
+ "summary": "🧾 <b>Buyurtma</b>\n\n📦 Mahsulot: {name}\n🔢 Miqdor: {qty}\n{game}💰 To‘lov: <b>{total}</b>\n<i>Avval bonus, so‘ng asosiy balansdan yechiladi.</i>",
+ "promo_btn": "🎟 Promokod", "promo_enter": "🎟 Promokodni kiriting:",
+ "promo_invalid": "❌ Promokod yaroqsiz yoki muddati tugagan.", "promo_used": "❌ Bu promokodni allaqachon ishlatgansiz.",
+ "banned": "⛔ Siz bloklangansiz.",
+ "ref_text": "🎁 <b>Referal dasturi</b>\n\nDo‘stlaringizni taklif qiling: ular birinchi xaridini bajargach, siz <b>{bonus}</b> bonus olasiz!\n\n👥 Taklif qilinganlar: <b>{refs}</b>\n💎 Olingan bonus: <b>{earned}</b>\n\n🔗 Sizning havolangiz:\n{link}",
+ "ref_share": "📤 Do‘stlarga yuborish", "ref_share_text": "ISMOIL DONATE — o‘yin donatlari tez va arzon! 🎮",
+ "ref_joined": "🎉 Havolangiz orqali <b>{name}</b> qo‘shildi! Birinchi xaridi bajarilgach <b>{bonus}</b> bonus olasiz.",
+ "ref_bonus_got": "🎁 Do‘stingiz xarid qildi! Bonus balansingizga <b>{amount}</b> qo‘shildi.",
+ "sup_start": "💬 <b>Operator bilan aloqa</b>\n\nSavolingizni yozing (matn, rasm yoki hujjat). Operator tez orada javob beradi.",
+ "sup_end": "✅ Suhbatni tugatish", "sup_ended": "Suhbat tugatildi.", "sup_sent": "✅ Yuborildi. Javob shu yerda keladi.",
+ "sup_reply": "👨‍💻 <b>Operator:</b>\n{text}", "sup_closed": "✅ Murojaatingiz yopildi. Yangi savol bo‘lsa, Yordam bo‘limiga kiring.",
+ "popular": "🔥 Mashhur", "search_btn": "🔎 Qidirish", "search_enter": "🔎 Mahsulot nomini yozing:",
+ "search_none": "Hech narsa topilmadi.", "search_res": "🔎 Natijalar:",
+})
+T["ru"].update({
+ "menu_ref": "🎁 Рефералы", "menu_app": "📱 Mini App", "menu_admin": "🛠 Админ-панель",
+ "open_app": "📱 Открыть", "help": "🆘 <b>Помощь</b>\n\n1️⃣ Выберите товар в магазине\n2️⃣ Введите ID и подтвердите\n3️⃣ Оплатите с баланса\n\nЕсть вопрос? Напишите оператору 👇\nКонтакт: {support}",
+ "help_op": "💬 Написать оператору",
+ "welcome": "✨ <b>ISMOIL DONATE</b>\n\nПривет, <b>{name}</b>! 👋\n💰 Баланс: <b>{bal}</b>\n\nДонат в игры, Telegram Stars и Premium — быстро и безопасно. Выберите в меню 👇",
+ "summary": "🧾 <b>Заказ</b>\n\n📦 Товар: {name}\n🔢 Количество: {qty}\n{game}💰 К оплате: <b>{total}</b>\n<i>Сначала списываются бонусы, затем основной баланс.</i>",
+ "promo_btn": "🎟 Промокод", "promo_enter": "🎟 Введите промокод:",
+ "promo_invalid": "❌ Промокод недействителен или истёк.", "promo_used": "❌ Вы уже использовали этот промокод.",
+ "banned": "⛔ Вы заблокированы.",
+ "ref_text": "🎁 <b>Реферальная программа</b>\n\nПриглашайте друзей: после их первой покупки вы получите <b>{bonus}</b> бонусов!\n\n👥 Приглашено: <b>{refs}</b>\n💎 Получено бонусов: <b>{earned}</b>\n\n🔗 Ваша ссылка:\n{link}",
+ "ref_share": "📤 Отправить друзьям", "ref_share_text": "ISMOIL DONATE — донат в игры быстро и выгодно! 🎮",
+ "ref_joined": "🎉 По вашей ссылке присоединился <b>{name}</b>! После его первой покупки вы получите <b>{bonus}</b> бонусов.",
+ "ref_bonus_got": "🎁 Ваш друг сделал покупку! На бонусный баланс зачислено <b>{amount}</b>.",
+ "sup_start": "💬 <b>Связь с оператором</b>\n\nНапишите вопрос (текст, фото или документ). Оператор скоро ответит.",
+ "sup_end": "✅ Завершить диалог", "sup_ended": "Диалог завершён.", "sup_sent": "✅ Отправлено. Ответ придёт сюда.",
+ "sup_reply": "👨‍💻 <b>Оператор:</b>\n{text}", "sup_closed": "✅ Обращение закрыто. Если появится вопрос — откройте раздел «Помощь».",
+ "popular": "🔥 Популярное", "search_btn": "🔎 Поиск", "search_enter": "🔎 Введите название товара:",
+ "search_none": "Ничего не найдено.", "search_res": "🔎 Результаты:",
+})
+T["en"].update({
+ "menu_ref": "🎁 Referral", "menu_app": "📱 Mini App", "menu_admin": "🛠 Admin panel",
+ "open_app": "📱 Open", "help": "🆘 <b>Help</b>\n\n1️⃣ Pick a product in the shop\n2️⃣ Enter your ID and confirm\n3️⃣ Pay from your balance\n\nQuestions? Message an operator 👇\nContact: {support}",
+ "help_op": "💬 Chat with operator",
+ "welcome": "✨ <b>ISMOIL DONATE</b>\n\nHi, <b>{name}</b>! 👋\n💰 Balance: <b>{bal}</b>\n\nGame top-ups, Telegram Stars and Premium — fast and safe. Pick from the menu 👇",
+ "summary": "🧾 <b>Order</b>\n\n📦 Product: {name}\n🔢 Quantity: {qty}\n{game}💰 To pay: <b>{total}</b>\n<i>Bonus balance is used first, then your main balance.</i>",
+ "promo_btn": "🎟 Promo code", "promo_enter": "🎟 Enter promo code:",
+ "promo_invalid": "❌ Promo code is invalid or expired.", "promo_used": "❌ You already used this promo code.",
+ "banned": "⛔ You are blocked.",
+ "ref_text": "🎁 <b>Referral program</b>\n\nInvite friends: after their first purchase you get <b>{bonus}</b> bonus!\n\n👥 Invited: <b>{refs}</b>\n💎 Bonus earned: <b>{earned}</b>\n\n🔗 Your link:\n{link}",
+ "ref_share": "📤 Share with friends", "ref_share_text": "ISMOIL DONATE — fast and cheap game top-ups! 🎮",
+ "ref_joined": "🎉 <b>{name}</b> joined via your link! After their first purchase you get <b>{bonus}</b> bonus.",
+ "ref_bonus_got": "🎁 Your friend made a purchase! <b>{amount}</b> was added to your bonus balance.",
+ "sup_start": "💬 <b>Contact operator</b>\n\nWrite your question (text, photo or document). An operator will reply soon.",
+ "sup_end": "✅ End chat", "sup_ended": "Chat ended.", "sup_sent": "✅ Sent. The reply will arrive here.",
+ "sup_reply": "👨‍💻 <b>Operator:</b>\n{text}", "sup_closed": "✅ Your request is closed. For a new question open the Help section.",
+ "popular": "🔥 Popular", "search_btn": "🔎 Search", "search_enter": "🔎 Type a product name:",
+ "search_none": "Nothing found.", "search_res": "🔎 Results:",
+})

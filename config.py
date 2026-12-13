@@ -6,7 +6,16 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 ADMIN_IDS = [int(x) for x in os.getenv("ADMIN_ID", "").replace(" ", "").split(",") if x.strip().lstrip("-").isdigit()]
-WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+def _webapp() -> str:
+    base = os.getenv("WEBAPP_URL", "").strip().rstrip("/") or os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip().rstrip("/")
+    if not base:
+        return ""
+    if not base.startswith("http"):
+        base = "https://" + base
+    return base if base.endswith("/app") else base + "/app"
+
+
+WEBAPP_URL = _webapp()  # masalan https://xxx.up.railway.app/app
 ORDERS_CHANNEL_ID = os.getenv("ORDERS_CHANNEL_ID", "").strip()
 SUPPORT_USERNAME = os.getenv("SUPPORT_USERNAME", "").strip()
 CARD_NUMBER = os.getenv("CARD_NUMBER", "").strip()

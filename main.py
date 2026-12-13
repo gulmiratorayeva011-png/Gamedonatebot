@@ -1,0 +1,49 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from sqlalchemy import text
+
+import config
+from database import engine, init_db
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("main")
+state = {"bot_task": None}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if config.USING_SQLITE:
+        log.warning("DATABASE_URL YO'Q: vaqtinchalik SQLite ishlatilmoqda, deploydan keyin ma'lumotlar YO'QOLADI!")
+    await init_db()
+    bot = None
+    if config.BOT_TOKEN:
+        from bot import create_bot
+        bot, dp = create_bot()
+        await bot.delete_webhook(drop_pending_updates=False)
+        task = asyncio.create_task(dp.start_polling(bot, handle_signals=False))
+        task.add_done_callback(lambda t: t.cancelled() or (t.exception() and log.error("Bot to'xtadi: %r", t.exception())))
+        state["bot_task"] = task
+        log.info("Bot polling ishga tushdi")
+    else:
+        log.error("BOT_TOKEN topilmadi — bot ISHLAMAYDI, faqat API ishlayapti")
+    yield
+    if state["bot_task"]:
+        state["bot_task"].cancel()
+    if bot:
+        await bot.session.close()
+    await engine.dispose()
+
+
+app = FastAPI(title="ISMOIL DONATE API", lifespan=lifespan)
+
+
+@app.get("/health")
+async def health():
+    async with engine.connect() as c:
+        await c.execute(text("SELECT 1"))
+    task = state["bot_task"]
+    return {"status": "ok", "db": True, "bot_configured": bool(config.BOT_TOKEN),
+            "bot_running": bool(task and not task.done())}

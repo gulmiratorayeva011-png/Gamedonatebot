@@ -2,12 +2,13 @@
 import secrets
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, desc, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 import config
 from database import Session
-from models import (Channel, Order, PayCard, Payment, Product, PromoCode, PromoUse, Referral, Setting, Transaction, User)
+from models import (Channel, Favorite, FinancialRecord, Notification, Order, PayCard, Payment, Product, PromoCode, PromoUse,
+                    Referral, Review, Setting, Transaction, User)
 
 DEFAULT_REF_BONUS = 2000
 
@@ -162,6 +163,19 @@ async def change_status(session, public_id: str, new_status: str, by_user_id: in
                         ref.bonus_paid = bonus
                         session.add(Transaction(user_id=r[0], type="ref_bonus", amount=bonus, balance_after=r[1], ref=o.public_id))
                         o._ref_notify = (ref.referrer_tg_id, bonus)
+        if new_status == "done":  # cashback: bajarilgan buyurtma summasidan foiz, bonus balansga
+            st = await session.get(Setting, "cashback_pct")
+            pct = int(st.value) if st and st.value.isdigit() and int(st.value) <= 50 else 0
+            cb = o.total * pct // 100
+            if cb > 0:
+                r = (await session.execute(update(User).where(User.id == o.user_id)
+                                           .values(bonus_balance=User.bonus_balance + cb).returning(User.bonus_balance))).first()
+                session.add(Transaction(user_id=o.user_id, type="cashback", amount=cb, balance_after=r[0], ref=o.public_id))
+                session.add(FinancialRecord(kind="cashback", amount=cb, ref=o.public_id, note="cashback"))
+                o.cashback = cb
+            rn = getattr(o, "_ref_notify", None)
+            if rn:
+                session.add(FinancialRecord(kind="bonus", amount=rn[1], ref=o.public_id, note="referal bonusi"))
         o.status = new_status
     return o, None
 
@@ -264,3 +278,103 @@ async def get_ui() -> dict:
     async with Session() as s:
         rows = (await s.scalars(select(Setting).where(Setting.key.like("ui\\_%", escape="\\")))).all()
     return {r.key[3:]: r.value for r in rows}
+
+
+# ------------------------------------------------------------------ bildirishnoma, sevimli, baho, reyting, moliya
+async def add_notification(user_id: int, kind: str, text: str) -> None:
+    try:
+        async with Session() as s:
+            async with s.begin():
+                s.add(Notification(user_id=user_id, kind=kind, text=text[:1000]))
+    except Exception:
+        pass
+
+
+async def cashback_pct() -> int:
+    v = await get_setting("cashback_pct", "0")
+    return int(v) if v.isdigit() and int(v) <= 50 else 0
+
+
+async def toggle_favorite(user_id: int, product_id: int) -> bool:
+    """-> True (qo'shildi) / False (olib tashlandi)"""
+    async with Session() as s:
+        async with s.begin():
+            row = await s.scalar(select(Favorite).where(Favorite.user_id == user_id, Favorite.product_id == product_id))
+            if row:
+                await s.delete(row)
+                return False
+            s.add(Favorite(user_id=user_id, product_id=product_id))
+            return True
+
+
+async def favorite_ids(user_id: int) -> list[int]:
+    async with Session() as s:
+        return list((await s.scalars(select(Favorite.product_id).where(Favorite.user_id == user_id))).all())
+
+
+async def add_review(user_id: int, public_id: str, stars: int, comment: str | None = None):
+    """Faqat o'zining BAJARILGAN buyurtmasiga, bir marta. -> xato kaliti yoki None"""
+    if not 1 <= stars <= 5:
+        return "bad_stars"
+    async with Session() as s:
+        async with s.begin():
+            o = await s.scalar(select(Order).where(Order.public_id == public_id, Order.user_id == user_id))
+            if not o or o.status != "done":
+                return "not_allowed"
+            if await s.scalar(select(Review.id).where(Review.order_id == o.id)):
+                return "already"
+            s.add(Review(user_id=user_id, product_id=o.product_id, order_id=o.id, stars=stars, comment=(comment or "").strip()[:500] or None))
+    return None
+
+
+async def get_ratings() -> dict:
+    async with Session() as s:
+        rows = (await s.execute(select(Review.product_id, func.avg(Review.stars), func.count(Review.id))
+                                .where(Review.visible.is_(True)).group_by(Review.product_id))).all()
+    return {r[0]: (round(float(r[1]), 1), r[2]) for r in rows}
+
+
+async def get_leaderboard(period: str = "week", limit: int = 10) -> list[dict]:
+    since = None
+    if period == "week":
+        since = datetime.utcnow() - timedelta(days=7)
+    elif period == "month":
+        since = (datetime.utcnow() + timedelta(hours=5)).replace(day=1, hour=0, minute=0, second=0, microsecond=0) - timedelta(hours=5)
+    q = (select(User.first_name, func.sum(Order.total).label("s"), func.count(Order.id))
+         .join(User, User.id == Order.user_id).where(Order.status == "done")
+         .group_by(User.id, User.first_name).order_by(desc("s")).limit(limit))
+    if since:
+        q = q.where(Order.created_at >= since)
+    async with Session() as s:
+        rows = (await s.execute(q)).all()
+    return [{"name": (r[0] or "?")[:3] + "***", "total": int(r[1] or 0), "orders": r[2]} for r in rows]  # maxfiy: ism qisqartiriladi
+
+
+async def promo_users(promo_id: int, limit: int = 40):
+    async with Session() as s:
+        return (await s.execute(
+            select(User.first_name, User.username, User.tg_id, func.count(PromoUse.id))
+            .join(User, User.id == PromoUse.user_id).where(PromoUse.promo_id == promo_id)
+            .group_by(User.id, User.first_name, User.username, User.tg_id).limit(limit))).all()
+
+
+async def get_finance(period: str = "day") -> dict:
+    local = datetime.utcnow() + timedelta(hours=5)
+    d0 = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    since = {"day": d0 - timedelta(hours=5), "month": d0.replace(day=1) - timedelta(hours=5)}.get(period)
+
+    def fr(kind):
+        q = select(func.coalesce(func.sum(FinancialRecord.amount), 0)).where(FinancialRecord.kind == kind)
+        return q.where(FinancialRecord.created_at >= since) if since else q
+
+    oq = select(func.coalesce(func.sum(Order.total), 0), func.count(Order.id)).where(Order.status == "done")
+    if since:
+        oq = oq.where(Order.created_at >= since)
+    async with Session() as s:
+        revenue, orders = (await s.execute(oq)).first()
+        cashback = await s.scalar(fr("cashback")) or 0
+        bonus = await s.scalar(fr("bonus")) or 0
+        expense = await s.scalar(fr("expense")) or 0
+    revenue = int(revenue or 0)
+    return {"revenue": revenue, "orders": orders, "cashback": int(cashback), "bonus": int(bonus), "expense": int(expense),
+            "net": revenue - int(expense) - int(cashback) - int(bonus)}

@@ -1,79 +1,49 @@
-# ISMOIL DONATE BOT — v2 (Bot + Mini App + Admin panel)
+# ISMOIL SHOP — Telegram bot + Mini App + Admin panel
 
-## Hozir ishlaydigan funksiyalar
-- /start, til tanlash (uz/ru/en), tilni profildan almashtirish
-- Majburiy obuna (`/addchannel`), obunani tekshirish tugmasi
-- Do'kon: kategoriyalar → mahsulotlar → miqdor → ID → nickname tekshirish → tasdiqlash → balansdan to'lash
-- Atomik to'lov: balans yechish + zaxira + buyurtma bitta tranzaksiyada, takroriy bosishdan himoya
-- Buyurtmalarim, /order ID bilan qidirish, buyurtmani bekor qilish (pul qaytadi)
-- Hamyon: balans, bonus balans (ko'rsatiladi), tranzaksiyalar tarixi
-- Balansni to'ldirish: karta + chek rasmi → admin tasdiqlaydi (ikki marta qo'shilishdan himoyalangan)
-- Admin: yangi buyurtma xabari, holat tugmalari, foydalanuvchiga xabar, buyurtmalar kanaliga post va tahrir
-- Admin buyruqlari (`/admin`): balans, ban, mahsulot qo'shish/narx/zaxira, kanal qo'shish
-- Profil + referal havola va taklif qilinganlar soni
-- Barcha 22 jadval yaratiladi (ba'zilari keyingi bosqichda ishlatiladi)
+Bitta backend (FastAPI) va bitta baza (PostgreSQL) bilan ishlaydigan Telegram savdo tizimi.
+Bot va Mini App bir xil ma'lumotlardan foydalanadi: balans, buyurtmalar, mahsulotlar sinxron.
+Mini App'ni ochmasdan ham hamma asosiy xizmat oddiy chat orqali ishlaydi.
 
-## HALI YO'Q (keyingi bosqichlar)
-Mini App, admin Mini App, Click/Payme/Uzum, promokod, cashback, referal bonus puli, operator chat,
-sevimlilar, baholar, elektron chek (PDF), reyting, bildirishnomalar markazi, promokod kanali,
-avtomatik yetkazib berish, moliyaviy hisobotlar, ommaviy xabar, backup.
-Bular botda tugma sifatida ham ko'rsatilmagan.
+## Imkoniyatlar
+- **Bot (chat):** /start, kategoriyalar, qidiruv, mashhur, mahsulot kartasi (baho ⭐), sevimlilar ❤️, buyurtma (miqdor, ID, nickname tekshirish, promokod), buyurtmalar tarixi va holati, bekor qilish, hamyon, balansni karta orqali to'ldirish, tranzaksiyalar tarixi, bonus va cashback, promokod (`/promo KOD`), referal, reyting 🏆, bildirishnomalar, operator bilan jonli chat, 3 til.
+- **Mini App** (qora / to'q kulrang / yashil): bosh sahifa, katalog, qidiruv, sevimlilar, savat, buyurtmalar va elektron chek, hamyon (to'ldirish, promokod, tarix), profil (til, mavzu, referal, reyting), bildirishnomalar, yordam.
+- **Elektron chek:** buyurtma bajarilganda chatga chek keladi, Mini App'da chek ko'rinadi. (PDF chek yo'q.)
+- **Promokodlar (2 tur):**
+  - 💰 **Bonus** (masalan ISMOIL5000): kod kiritilganda hamyonga pul tushadi.
+  - 💸 **Chegirma** (SALE10 = 10% yoki SALE5000 = 5 000 so'm): faqat xarid narxini kamaytiradi.
+  - Admin: tur, qiymat, jami limit, bitta foydalanuvchiga necha marta, muddat, yoqish/o'chirish, kim ishlatganini ko'rish.
+  - Takroriy foydalanishdan bazada himoyalangan; bonus kod uchun limit majburiy.
+- **Cashback:** admin foiz belgilaydi, bajarilgan buyurtmadan bonus balansga tushadi. Bonus balans xaridda avval ishlatiladi.
+- **Admin panel (botda, tugmalar orqali):** statistika, buyurtmalar, kategoriyalar (yangi o'yin qo'shish), mahsulotlar (nom 3 tilda, tavsif, rasm, narx, zaxira), foydalanuvchilar (balans, ban, xabar), promokodlar, kartalar, kanallar, referal, cashback, ommaviy xabar, murojaatlar, moliya (daromad / xarajat / sof foyda), adminlar, menyu dizayni. Qisqa **Admin Mini App** ham bor (`/app/admin.html`).
 
-## Codespaces'dan GitHub'ga (bitta buyruq)
-Zipni Codespace ildiziga yuklang va yozing:
-```
-unzip -o ismoil_donate_bot_fixed.zip && bash deploy.sh
-```
+## Kanal xabarlari (qat'iy qoida)
+Kanalga **faqat 4 ta hodisa** yuboriladi, har biri bir martadan (takrorlanmaydi):
+| Hodisa | Qaysi kanalga |
+|---|---|
+| 🎁 PROMOKOD yaratildi | promokod kanali |
+| ⛔ PROMOKOD tugadi (limit to'ldi) | promokod kanali |
+| 🛒 YANGI BUYURTMA | buyurtmalar kanali |
+| ✅ BUYURTMA BAJARILDI | buyurtmalar kanali |
 
-## Ishga tushirish (Railway)
-1. Kodni GitHub'ga yuklang.
-2. Railway → New Project → Deploy from GitHub repo.
-3. Railway → New → Database → PostgreSQL. `DATABASE_URL` ni bot servisiga ulang (Variables → Add Reference).
-4. Variables: `BOT_TOKEN` (@BotFather), `ADMIN_ID` (o'z Telegram ID'ingiz, @userinfobot orqali). Ixtiyoriy: `ORDERS_CHANNEL_ID`, `CARD_NUMBER`, `CARD_HOLDER`, `SUPPORT_USERNAME` (`.env.example` ga qarang).
-5. Deploy. `/health` manzili `bot_running: true` ko'rsatishi kerak.
-6. Botda `/start`, so'ng `/admin`.
+Bekor qilish, jarayonda, to'lov va boshqa holatlar uchun kanalga hech narsa yuborilmaydi.
+**Majburiy obuna kanaliga hech narsa yuborilmaydi.** Uchala sozlamaga bitta kanalni ulash mumkin: baribir har hodisa bitta xabar chiqaradi.
+Kanallar admin panel → 📢 Kanallar orqali ulanadi (bot kanalda **admin** bo'lishi shart).
 
-## Birinchi sozlash
-- Mahsulot: `/addproduct roblox|800 Robux|95000|-1|1|1|roblox`
-- Majburiy kanal: botni kanalga ADMIN qiling, so'ng `/addchannel -1001234567890|@kanal|https://t.me/kanal`
-- Buyurtmalar kanali: botni kanalga admin qiling, `ORDERS_CHANNEL_ID` ni kiriting.
-- Test uchun balans: `/addbalance TG_ID 100000`
+## To'lov va yetkazib berish (halollik)
+- Click / Payme / Uzum uchun avtomatik to'lov tekshiruvi **yo'q** (merchant kalitlari kerak). Hozir: karta + chek rasmi → admin tasdiqlaydi. Soxta "to'landi" ko'rsatilmaydi.
+- Avtomatik yetkazib berish **yo'q**: buyurtmalarni admin bajaradi (Stars, Premium, Gifts ham rasmiy yo'l bilan qo'lda).
+- Nickname: Roblox ochiq API orqali. PUBG / Standoff 2 / Free Fire uchun `NICK_API_*` kerak; bo'lmasa bot "tekshirib bo'lmadi" deydi va ID «tekshirilmagan» belgisi bilan adminga boradi.
 
-## Nickname tekshirish
-- Roblox: ochiq Roblox API orqali ishlaydi (kalit kerak emas).
-- PUBG / Standoff 2 / Free Fire: rasmiy ochiq API yo'q. Provayder API'sini `NICK_API_*` o'zgaruvchilariga kiriting.
-  Kiritilmasa bot "tekshirib bo'lmadi" deb ochiq aytadi va ID admin'ga «tekshirilmagan» belgisi bilan boradi. Soxta nickname ko'rsatilmaydi.
+## Railway'ga joylash
+1. Kodni GitHub'ga yuklang, Railway → Deploy from GitHub repo.
+2. Loyihaga **PostgreSQL** qo'shing; bot servisida `DATABASE_URL = ${{Postgres.DATABASE_URL}}`.
+3. Variables: `BOT_TOKEN`, `ADMIN_ID` (+ ixtiyoriy `.env.example` dagilar).
+4. Settings → Networking → **Generate Domain** (Mini App manzili o'zi aniqlanadi).
+5. `/health` da `bot_running: true` bo'lishi kerak. Replika soni 1 bo'lsin.
+6. Botda `/start` → «🛠 Admin panel» → kategoriya va mahsulot qo'shing, kartani va kanallarni ulang.
 
-## Muhim
-- Railway'da replika soni 1 bo'lsin (bot polling rejimida).
-- Bu kod hali haqiqiy Telegram va Railway'da sinalmagan: birinchi ishga tushirishda loglarni kuzating.
-
-
-## v2 yangiliklari
-- **Mini App** (`/app/`): zamonaviy dizayn, dark/light, 3 til, do'kon, hamyon, buyurtmalar, profil, referal. initData serverda tekshiriladi.
-- **Admin panel botda**: bosh menyudagi «🛠 Admin panel» tugmasi (yoki /admin): statistika, buyurtmalar, mahsulotlar (qo'shish/narx/zaxira/yashirish), foydalanuvchilar (balans, ban, xabar), kanallar, promokodlar, referal bonusi, ommaviy xabar, murojaatlar.
-- **Admin Mini App** (`/app/admin.html`): statistika, buyurtma holatlari, mahsulot narxi/zaxirasi.
-- **Operator chat**: Yordam → «Operator bilan yozish». Admin xabarni oladi, «Javob berish» tugmasi bilan javob beradi (matn, rasm, hujjat).
-- **Referal**: havola, taklif qilinganlar, bonus birinchi xarid BAJARILGANDA beriladi. Bonus miqdori admin panelda.
-- **Kanallar** (admin panel → Kanallar): majburiy obuna (bir nechta), promokod kanali, buyurtmalar kanali. Bot kanalda admin bo'lsin.
-- **Promokod**: admin panelda yaratiladi, promokod kanaliga avtomatik post, xaridda «🎟 Promokod» tugmasi.
-- Bonus balans xaridda birinchi ishlatiladi. «Boshqa xizmatlar» kategoriyasi olib tashlandi.
-
-## Mini App manzili
-Railway'da **Generate Domain** qiling: `WEBAPP_URL` o'zi aniqlanadi (qo'lda yozish shart emas).
-Mini App: `https://DOMEN/app/` · Admin: `https://DOMEN/app/admin.html`
-
-## Hali yo'q
-Click/Payme/Uzum avtomatik to'lov, cashback, PDF chek, reyting, avtomatik yetkazib berish, moliyaviy hisobot/CSV, backup,
-admin rollari (hozir barcha adminlar teng huquqli), mahsulot rasmi yuklash.
-
-
-## v3 yangiliklari
-- **Promokod turlari:** chegirma (%) va **balansga pul tushadigan** kod. Balans kodi: Hamyon → «🎟 Promokod kiritish» (bot va Mini App). Har bir foydalanuvchi bir marta, limit majburiy (kamida 1).
-- **To'lov kartalari:** admin panel → 💳 Kartalar (bir nechta karta). Bot va Mini App'dan balans to'ldirish: summa → kartaga o'tkazish → chek rasmi → admin tasdiqlaydi.
-- **Admin panel to'liq:** 🗂 Kategoriyalar (yangi o'yin qo'shish: nom 3 tilda, emoji, rasm), mahsulot nomi/tavsifi/rasmi/o'yin ID turi/max miqdor/o'chirish, 👑 Adminlar, ⚙️ Sozlamalar, 📦 buyurtmalarni filtr va ID bo'yicha qidirish.
-- **Yangi o'yin uchun donat:** Kategoriyalar → ➕, so'ng Mahsulotlar → ➕. O'yin ID kerak bo'lsa «Game ID» turini tanlang (nickname qo'lda tekshiriladi).
-- **Rasmlar:** kategoriya/mahsulot rasmini admin panelda yuklaysiz (bazada saqlanadi, Railway qayta ishga tushsa ham yo'qolmaydi). Rasm yuklanmasa, standart original rasm ko'rsatiladi.
-- **Rangli menyu va premium emoji:** admin panel → 🎨 Menyu dizayni. Rang (🔵🟢🔴) hammada ishlaydi. Premium emoji faqat bot egasida Telegram Premium bo'lsa ishlaydi.
-- Yordam bo'limida admin username ko'rsatilmaydi; faqat operator chat.
-- `aiogram>=3.25` kerak (tugma ranglari uchun).
+## Eslatmalar
+- NFT kategoriyasi standart ro'yxatda **yo'q** (avval siz NFT kerak emas degan edingiz). Kerak bo'lsa: Admin panel → Kategoriyalar → ➕.
+- Premium emoji tugmalarda faqat bot egasida Telegram Premium bo'lsa ishlaydi (Admin panel → 🎨 Menyu dizayni).
+- `aiogram>=3.25` (tugma ranglari uchun). Telegram'da hali sinalmagan: birinchi ishga tushirishda loglarni kuzating.
+- Mini App'da operator chati botga yo'naltiradi (chat botda ishlaydi).

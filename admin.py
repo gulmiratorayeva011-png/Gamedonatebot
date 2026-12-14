@@ -53,11 +53,12 @@ def menu_kb():
     rows = [
         [btn("📊 Statistika", "a:stats"), btn("📦 Buyurtmalar", "a:orders")],
         [btn("🗂 Kategoriyalar", "b:cats"), btn("🛍 Mahsulotlar", "a:prods")],
-        [btn("👥 Foydalanuvchilar", "a:users"), btn("🎟 Promokodlar", "a:promo")],
+        [btn("👥 Foydalanuvchilar", "a:users"), btn("🎟 Promokodlar", "b:promo")],
         [btn("💳 Kartalar", "b:cards"), btn("📢 Kanallar", "a:ch")],
         [btn("🎁 Referal", "a:ref"), btn("📣 Xabar yuborish", "a:bc")],
         [btn("💬 Murojaatlar", "a:sup"), btn("🎨 Menyu dizayni", "b:ui")],
-        [btn("👑 Adminlar", "b:adm"), btn("⚙️ Sozlamalar", "b:set")],
+        [btn("💹 Moliya", "b:fin"), btn("👑 Adminlar", "b:adm")],
+        [btn("⚙️ Sozlamalar", "b:set")],
     ]
     if config.WEBAPP_URL:
         rows.append([InlineKeyboardButton(text="🖥 Admin Mini App", web_app=WebAppInfo(url=config.WEBAPP_URL + "/admin.html"))])
@@ -255,7 +256,7 @@ async def cb_channels(cb: CallbackQuery, state: FSMContext):
     b.button(text="⬅️ Admin panel", callback_data="a:menu")
     b.adjust(1)
     await cb.message.edit_text("📢 <b>Kanallar</b>\n\n" + "\n".join(lines) +
-                               "\n\n<i>Bot har bir kanalda ADMIN bo‘lishi shart.</i>", reply_markup=b.as_markup())
+                               "\n\n<i>Bot har bir kanalda ADMIN bo‘lishi shart. Uchala sozlamaga bitta kanalni ham ulash mumkin.\nPromokod kanali: faqat yangi va tugagan promokod. Buyurtmalar kanali: faqat yangi va bajarilgan buyurtma. Majburiy obuna kanaliga hech narsa yuborilmaydi.</i>", reply_markup=b.as_markup())
     await cb.answer()
 
 
@@ -299,50 +300,6 @@ async def save_channel(bot: Bot, kind: str, arg: str):
             s.add(Channel(kind=kind, chat_id=str(chat.id), username=("@" + chat.username) if chat.username else chat.title,
                           url=url, active=True))
     return chat, warn
-
-
-# ------------------------------------------------------------------ promokodlar
-@router.callback_query(F.data == "a:promo")
-async def cb_promos(cb: CallbackQuery, state: FSMContext):
-    await state.clear()
-    async with Session() as s:
-        ps = (await s.scalars(select(PromoCode).where(PromoCode.active.is_(True)).order_by(PromoCode.id.desc()).limit(15))).all()
-    b = InlineKeyboardBuilder()
-    lines = []
-    for p in ps:
-        lim = p.max_uses or "∞"
-        lines.append(f"<code>{p.code}</code> — {'💰 ' + money(p.amount) if p.kind == 'balance' else str(p.percent) + '%'} · {p.used}/{lim}")
-        b.button(text=f"❌ {p.code}", callback_data=f"a:pd:{p.id}")
-    b.button(text="➕ Promokod yaratish", callback_data="a:pnew")
-    b.button(text="⬅️ Admin panel", callback_data="a:menu")
-    b.adjust(2)
-    await cb.message.edit_text("🎟 <b>Promokodlar</b>\n\n" + ("\n".join(lines) or "Faol promokod yo‘q."), reply_markup=b.as_markup())
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("a:pd:"))
-async def cb_pdel(cb: CallbackQuery):
-    async with Session() as s:
-        async with s.begin():
-            p = await s.get(PromoCode, int(cb.data.split(":")[2]))
-            if p:
-                p.active = False
-    await cb.answer("O‘chirildi")
-    await cb.message.edit_text("❌ Promokod o‘chirildi.", reply_markup=kb([btn("🎟 Promokodlar", "a:promo")]))
-
-
-@router.callback_query(F.data == "a:pnew")
-async def cb_pnew(cb: CallbackQuery):
-    await cb.message.edit_text("🎟 Promokod turini tanlang:", reply_markup=kb(
-        [btn("💸 Chegirma (%)", "a:pnt:discount")], [btn("💰 Balansga pul tushadi", "a:pnt:balance")],
-        [btn("⬅️ Orqaga", "a:promo")]))
-    await cb.answer()
-
-
-@router.callback_query(F.data.startswith("a:pnt:"))
-async def cb_pnew_type(cb: CallbackQuery, state: FSMContext):
-    await ask(cb, state, "pr_code", "🎟 Promokod nomini yuboring (A-Z, 0-9, 3–20 belgi) yoki <code>auto</code> deb yozing:",
-              kind=cb.data.split(":")[2])
 
 
 # ------------------------------------------------------------------ referal
@@ -520,52 +477,6 @@ async def on_input(msg: Message, state: FSMContext, bot: Bot):
         await state.clear()
         return await msg.answer(f"✅ {KIND[d['kind']]}: <b>{e(chat.title)}</b> saqlandi.{warn}", reply_markup=kb([btn("📢 Kanallar", "a:ch")]))
 
-    if act == "pr_code":
-        code = secrets.token_hex(3).upper() if txt.lower() == "auto" else txt.upper()
-        if not re.fullmatch(r"[A-Z0-9_]{3,20}", code):
-            return await bad()
-        async with Session() as s:
-            if await s.scalar(select(PromoCode.id).where(PromoCode.code == code)):
-                return await msg.answer("❌ Bunday kod bor. Boshqasini yuboring.")
-        if d.get("kind") == "balance":
-            await state.update_data(act="pr_amt", code=code)
-            return await msg.answer("💰 Har bir foydalanuvchi balansiga tushadigan summa (so‘m):")
-        await state.update_data(act="pr_pct", code=code)
-        return await msg.answer("💸 Chegirma foizi (1–100):")
-    if act == "pr_amt":
-        n = num(txt)
-        if not n or not (0 < n <= 100_000_000):
-            return await bad()
-        await state.update_data(act="pr_limit", amt=n)
-        return await msg.answer("👥 Necha kishi ishlata oladi? (kamida 1)")
-    if act == "pr_pct":
-        n = num(txt)
-        if not n or not (1 <= n <= 100):
-            return await bad()
-        await state.update_data(act="pr_limit", pct=n)
-        return await msg.answer("👥 Foydalanish limiti? (0 = cheksiz)")
-    if act == "pr_limit":
-        n = num(txt)
-        if n is None or n < 0 or (d.get("kind") == "balance" and n < 1):
-            return await msg.answer("❌ Noto‘g‘ri. Balans kodi uchun limit kamida 1 bo‘lishi shart (pul chiqib ketmasligi uchun).")
-        await state.update_data(act="pr_days", limit=n)
-        return await msg.answer("⏳ Necha kun amal qiladi? (0 = muddatsiz)")
-    if act == "pr_days":
-        n = num(txt)
-        if n is None or n < 0:
-            return await bad()
-        exp = datetime.utcnow() + timedelta(days=n) if n else None
-        kind = d.get("kind", "discount")
-        async with Session() as s:
-            async with s.begin():
-                s.add(PromoCode(code=d["code"], kind=kind, percent=d.get("pct", 0), amount=d.get("amt", 0),
-                                max_uses=d["limit"], per_user=1, expires_at=exp, active=True))
-        await state.clear()
-        posted = await post_promo(bot, d["code"], kind, d.get("pct", 0), d.get("amt", 0), d["limit"], n)
-        return await msg.answer(f"✅ Promokod <code>{d['code']}</code> yaratildi.\n" +
-                                ("📣 Promokod kanaliga yuborildi." if posted else "ℹ️ Promokod kanali belgilanmagan, post yuborilmadi."),
-                                reply_markup=kb([btn("🎟 Promokodlar", "a:promo")]))
-
     if act == "ref_set":
         n = num(txt)
         if n is None or n < 0:
@@ -580,23 +491,3 @@ async def on_input(msg: Message, state: FSMContext, bot: Bot):
         return await msg.answer("☝️ Shu xabar hamma foydalanuvchiga yuboriladi. Tasdiqlaysizmi?",
                                 reply_markup=kb([btn("✅ Yuborish", "a:bcgo"), btn("❌ Bekor", "a:menu")]))
 
-
-async def post_promo(bot: Bot, code: str, kind: str, pct: int, amt: int, limit: int, days: int) -> bool:
-    ch = await get_channel("promo")
-    if not ch:
-        return False
-    me = await bot.get_me()
-    if kind == "balance":
-        what = f"💰 Balansga: <b>{money(amt)}</b>\n"
-        how = "Botda «👛 Hamyon → 🎟 Promokod kiritish» orqali kiriting 👇"
-    else:
-        what = f"💸 Chegirma: <b>{pct}%</b>\n"
-        how = "Xarid paytida «🎟 Promokod» tugmasi orqali kiriting 👇"
-    text = (f"🎟 <b>Yangi promokod!</b>\n\n🔑 Kod: <code>{code}</code>\n{what}"
-            f"⏳ Muddat: {str(days) + ' kun' if days else 'muddatsiz'}\n👥 Limit: {limit if limit else 'cheksiz'}\n\n{how}")
-    try:
-        await bot.send_message(ch.chat_id, text, reply_markup=kb([btn("🛍 Botga o‘tish", url=f"https://t.me/{me.username}")]))
-        return True
-    except Exception as ex:
-        log.warning("Promo kanalga yuborib bo'lmadi: %s", ex)
-        return False

@@ -62,7 +62,7 @@ async def setup_bot(bot):
         log.warning("Bot sozlamalari (commands/menu) o'rnatilmadi: %s", ex)
 
 
-app = FastAPI(title="ISMOIL DONATE API", lifespan=lifespan)
+app = FastAPI(title="ISMOIL SHOP API", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -90,7 +90,7 @@ async def media(mid: int):
 
 @app.get("/")
 async def root():
-    return {"service": "ISMOIL DONATE", "miniapp": "/app/", "admin": "/app/admin.html", "health": "/health"}
+    return {"service": "ISMOIL SHOP", "miniapp": "/app/", "admin": "/app/admin.html", "health": "/health"}
 
 
 app.mount("/app", StaticFiles(directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "webapp"), html=True), name="app")

@@ -292,3 +292,11 @@ class PayCard(Base):
     holder: Mapped[str] = mapped_column(String(64))
     bank: Mapped[str | None] = mapped_column(String(64), nullable=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ChannelEvent(Base):
+    """Kanalga yuborilgan hodisalar (takroriy xabardan himoya): key bir marta yoziladi."""
+    __tablename__ = "channel_events"
+    id: Mapped[int] = _id()
+    key: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = _now()

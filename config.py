@@ -16,8 +16,6 @@ def _webapp() -> str:
 
 
 WEBAPP_URL = _webapp()  # masalan https://xxx.up.railway.app/app
-ORDERS_CHANNEL_ID = os.getenv("ORDERS_CHANNEL_ID", "").strip()
-SUPPORT_USERNAME = os.getenv("SUPPORT_USERNAME", "").strip()
 CARD_NUMBER = os.getenv("CARD_NUMBER", "").strip()
 CARD_HOLDER = os.getenv("CARD_HOLDER", "").strip()
 MIN_TOPUP = int(os.getenv("MIN_TOPUP", "1000") or 1000)

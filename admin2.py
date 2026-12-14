@@ -3,6 +3,7 @@ sozlamalar, menyu dizayni (rang + premium emoji), buyurtma qidirish."""
 import logging
 import re
 import secrets
+from datetime import datetime, timedelta
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
@@ -11,13 +12,15 @@ from aiogram.types import CallbackQuery, Message
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 from sqlalchemy import func, select
 
+import channels
 import config
 from admin import IsAdmin, btn, cb_prods, kb, product_card
 from bot import (GAMES, UI_KEYS, UI_STYLE_DEFAULT, admin_order_kb, admin_order_text, build_menu, e, get_user_by_id)
 from database import Session
 from i18n import t
-from models import Admin, Category, Media, Order, PayCard, Product
-from services import get_setting, get_ui, min_topup, ref_bonus, set_setting
+from models import Admin, Category, FinancialRecord, Media, Order, PayCard, Product, PromoCode
+from i18n import money
+from services import (cashback_pct, get_channel, get_finance, get_setting, get_ui, min_topup, promo_users, ref_bonus, set_setting)
 
 log = logging.getLogger("admin2")
 router = Router()
@@ -308,11 +311,17 @@ async def cb_aadd(cb: CallbackQuery, state: FSMContext):
 @router.callback_query(F.data == "b:set")
 async def cb_set(cb: CallbackQuery, state: FSMContext):
     await state.clear()
-    from i18n import money
     await cb.message.edit_text(
-        f"⚙️ <b>Sozlamalar</b>\n\n💳 Minimal to‘ldirish: <b>{money(await min_topup())}</b>\n🎁 Referal bonusi: <b>{money(await ref_bonus())}</b>",
-        reply_markup=kb([btn("✏️ Minimal to‘ldirish", "b:setmin")], [btn("🎁 Referal bonusi", "a:refset")], [btn("⬅️ Admin panel", "a:menu")]))
+        f"⚙️ <b>Sozlamalar</b>\n\n💳 Minimal to‘ldirish: <b>{money(await min_topup())}</b>\n🎁 Referal bonusi: <b>{money(await ref_bonus())}</b>\n"
+        f"💎 Cashback: <b>{await cashback_pct()}%</b> (bajarilgan buyurtma summasidan, bonus balansga)",
+        reply_markup=kb([btn("✏️ Minimal to‘ldirish", "b:setmin")], [btn("🎁 Referal bonusi", "a:refset")],
+                        [btn("💎 Cashback foizi", "b:setcb")], [btn("⬅️ Admin panel", "a:menu")]))
     await cb.answer()
+
+
+@router.callback_query(F.data == "b:setcb")
+async def cb_setcb(cb: CallbackQuery, state: FSMContext):
+    await ask2(cb, state, "set_cb", "💎 Cashback foizini yuboring (0–50, 0 = o‘chirish):")
 
 
 @router.callback_query(F.data == "b:setmin")
@@ -398,6 +407,8 @@ async def on_input2(msg: Message, state: FSMContext, bot: Bot):
     act = d.get("act")
     txt = (msg.text or msg.caption or "").strip()
     bad = lambda: msg.answer("❌ Noto‘g‘ri qiymat. Qayta yuboring yoki /cancel.")
+    if act and act.startswith(("pr_", "fe_", "set_cb")):
+        return await promo_fin_input(msg, state, bot, d, act, txt)
 
     # ---- uch tilli matn (nom/tavsif)
     if act in ("nm_c_new", "nm_c_edit", "nm_p_edit", "ds_p_edit"):
@@ -559,3 +570,180 @@ async def on_input2(msg: Message, state: FSMContext, bot: Bot):
         await state.clear()
         text, markup = await ui_screen()
         return await msg.answer("✅ Premium emoji saqlandi. «👁 Sinab ko‘rish» bilan tekshiring.\n\n" + text, reply_markup=markup)
+
+
+# ------------------------------------------------------------------ promokodlar (bonus / chegirma %, / chegirma so'm)
+def promo_label(p: PromoCode) -> str:
+    if p.kind == "balance":
+        return f"💰 bonus {money(p.amount)}"
+    return f"💸 {p.percent}%" if p.percent else f"💵 −{money(p.amount)}"
+
+
+@router.callback_query(F.data == "b:promo")
+async def cb_promos(cb: CallbackQuery, state: FSMContext):
+    await state.clear()
+    async with Session() as s:
+        ps = (await s.scalars(select(PromoCode).order_by(PromoCode.id.desc()).limit(30))).all()
+    b = InlineKeyboardBuilder()
+    for p in ps:
+        b.button(text=f"{'✅' if p.active else '🚫'} {p.code} · {promo_label(p)}", callback_data=f"b:pm:{p.id}")
+    b.button(text="➕ Promokod yaratish", callback_data="b:pnew")
+    b.button(text="⬅️ Admin panel", callback_data="a:menu")
+    b.adjust(1)
+    await cb.message.edit_text("🎟 <b>Promokodlar</b>\n\n💰 Bonus — kod kiritilganda hamyonga pul tushadi\n💸 Chegirma — xarid narxini kamaytiradi",
+                               reply_markup=b.as_markup())
+    await cb.answer()
+
+
+async def promo_card(pid: int):
+    async with Session() as s:
+        p = await s.get(PromoCode, pid)
+    if not p:
+        return None, None
+    exp = f"{p.expires_at:%d.%m.%Y %H:%M}" if p.expires_at else "muddatsiz"
+    text = (f"🎟 <b><code>{p.code}</code></b>\nTur: {promo_label(p)}\n👥 Ishlatilgan: {p.used}/{p.max_uses or '∞'}\n"
+            f"🔁 Bir foydalanuvchiga: {p.per_user} marta\n⏳ Muddat: {exp}\n🚦 {'faol ✅' if p.active else 'o‘chirilgan 🚫'}")
+    return text, kb([btn("🚫 O‘chirish" if p.active else "✅ Yoqish", f"b:pmt:{pid}")], [btn("👥 Kim ishlatgan", f"b:pmu:{pid}")],
+                    [btn("⬅️ Promokodlar", "b:promo")])
+
+
+@router.callback_query(F.data.startswith("b:pm:"))
+async def cb_pm(cb: CallbackQuery):
+    text, markup = await promo_card(int(cb.data.split(":")[2]))
+    if not text:
+        return await cb.answer("Topilmadi", show_alert=True)
+    await cb.message.edit_text(text, reply_markup=markup)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("b:pmt:"))
+async def cb_pmt(cb: CallbackQuery):
+    pid = int(cb.data.split(":")[2])
+    async with Session() as s:
+        async with s.begin():
+            p = await s.get(PromoCode, pid)
+            if p:
+                p.active = not p.active
+    text, markup = await promo_card(pid)
+    await cb.message.edit_text(text, reply_markup=markup)
+    await cb.answer("OK")
+
+
+@router.callback_query(F.data.startswith("b:pmu:"))
+async def cb_pmu(cb: CallbackQuery):
+    rows = await promo_users(int(cb.data.split(":")[2]))
+    lines = [f"👤 {e(r[0])} (@{e(r[1])}) <code>{r[2]}</code> — {r[3]} marta" for r in rows]
+    await cb.message.answer("👥 <b>Ishlatganlar</b>\n\n" + ("\n".join(lines) or "Hali hech kim ishlatmagan."))
+    await cb.answer()
+
+
+@router.callback_query(F.data == "b:pnew")
+async def cb_pnew(cb: CallbackQuery):
+    await cb.message.edit_text("🎟 Promokod turini tanlang:", reply_markup=kb(
+        [btn("💰 Bonus (hamyonga pul tushadi)", "b:pnt:balance")], [btn("💸 Chegirma — foiz (%)", "b:pnt:percent")],
+        [btn("💵 Chegirma — summa (so‘m)", "b:pnt:fixed")], [btn("⬅️ Orqaga", "b:promo")]))
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("b:pnt:"))
+async def cb_pnew_type(cb: CallbackQuery, state: FSMContext):
+    await ask2(cb, state, "pr_code", "🎟 Promokod nomini yuboring (A-Z, 0-9, 3–20 belgi, masalan ISMOIL5000) yoki <code>auto</code>:",
+               kind=cb.data.split(":")[2])
+
+
+# ------------------------------------------------------------------ moliya (daromad / xarajat / sof foyda)
+PL = {"day": "Bugun", "month": "Shu oy", "all": "Jami"}
+
+
+@router.callback_query(F.data.startswith("b:fin"))
+async def cb_fin(cb: CallbackQuery, state: FSMContext):
+    await state.clear()
+    parts = cb.data.split(":")
+    period = parts[2] if len(parts) > 2 and parts[2] in PL else "day"
+    f = await get_finance(period)
+    text = (f"💹 <b>Moliya — {PL[period]}</b>\n\n🛒 Bajarilgan buyurtmalar: <b>{f['orders']}</b>\n💰 Tushum: <b>{money(f['revenue'])}</b>\n"
+            f"💸 Xarajatlar: <b>{money(f['expense'])}</b>\n💎 Cashback: <b>{money(f['cashback'])}</b>\n🎁 Referal bonuslari: <b>{money(f['bonus'])}</b>\n"
+            f"━━━━━━━━━━\n📈 <b>Sof foyda: {money(f['net'])}</b>\n\n<i>Xarajatni «➕ Xarajat» orqali o‘zingiz kiritasiz (masalan, mahsulot tannarxi).</i>")
+    try:
+        await cb.message.edit_text(text, reply_markup=kb([btn("Bugun", "b:fin:day"), btn("Shu oy", "b:fin:month"), btn("Jami", "b:fin:all")],
+                                                        [btn("➕ Xarajat qo‘shish", "b:fexp")], [btn("⬅️ Admin panel", "a:menu")]))
+    except Exception:
+        pass
+    await cb.answer()
+
+
+@router.callback_query(F.data == "b:fexp")
+async def cb_fexp(cb: CallbackQuery, state: FSMContext):
+    await ask2(cb, state, "fe_amt", "💸 Xarajat summasini yuboring (so‘m):")
+
+
+async def promo_fin_input(msg: Message, state: FSMContext, bot: Bot, d: dict, act: str, txt: str):
+    bad = lambda: msg.answer("❌ Noto‘g‘ri qiymat. Qayta yuboring yoki /cancel.")
+    kind = d.get("kind")
+    if act == "pr_code":
+        code = secrets.token_hex(3).upper() if txt.lower() == "auto" else txt.upper()
+        if not re.fullmatch(r"[A-Z0-9_]{3,20}", code):
+            return await bad()
+        async with Session() as s:
+            if await s.scalar(select(PromoCode.id).where(PromoCode.code == code)):
+                return await msg.answer("❌ Bunday kod bor. Boshqasini yuboring.")
+        if kind == "percent":
+            await state.update_data(act="pr_pct", code=code)
+            return await msg.answer("💸 Chegirma foizi (1–100):" + CANCEL)
+        await state.update_data(act="pr_amt", code=code)
+        return await msg.answer(("💰 Foydalanuvchi hamyoniga tushadigan summa (so‘m):" if kind == "balance"
+                                 else "💵 Chegirma summasi (so‘m):") + CANCEL)
+    if act in ("pr_pct", "pr_amt"):
+        n = num(txt)
+        if not n or n <= 0 or (act == "pr_pct" and n > 100) or n > 100_000_000:
+            return await bad()
+        await state.update_data(act="pr_limit", **({"pct": n} if act == "pr_pct" else {"amt": n}))
+        return await msg.answer("👥 Jami necha marta ishlatilishi mumkin? (0 = cheksiz; bonus kod uchun kamida 1)" + CANCEL)
+    if act == "pr_limit":
+        n = num(txt)
+        if n is None or n < 0 or (kind == "balance" and n < 1):
+            return await msg.answer("❌ Bonus kod uchun limit kamida 1 bo‘lishi shart (pul chiqib ketmasligi uchun).")
+        await state.update_data(act="pr_per", limit=n)
+        return await msg.answer("🔁 Bitta foydalanuvchi necha marta ishlata oladi? (1–100)" + CANCEL)
+    if act == "pr_per":
+        n = num(txt)
+        if not n or not (1 <= n <= 100):
+            return await bad()
+        await state.update_data(act="pr_days", per=n)
+        return await msg.answer("⏳ Necha kun amal qiladi? (0 = muddatsiz)" + CANCEL)
+    if act == "pr_days":
+        n = num(txt)
+        if n is None or n < 0:
+            return await bad()
+        exp = datetime.utcnow() + timedelta(days=n) if n else None
+        async with Session() as s:
+            async with s.begin():
+                pc = PromoCode(code=d["code"], kind="balance" if kind == "balance" else "discount", percent=d.get("pct", 0),
+                               amount=d.get("amt", 0), max_uses=d["limit"], per_user=d["per"], expires_at=exp, active=True)
+                s.add(pc)
+                await s.flush()
+                promo_id = pc.id
+        await state.clear()
+        posted = await channels.on_promo_created(promo_id)
+        return await msg.answer(f"✅ Promokod <code>{d['code']}</code> yaratildi.\n" +
+                                ("📣 Promokod kanaliga yuborildi." if posted else "ℹ️ Promokod kanali belgilanmagan, post yuborilmadi."),
+                                reply_markup=kb([btn("🎟 Promokodlar", "b:promo")]))
+    if act == "fe_amt":
+        n = num(txt)
+        if not n or n <= 0:
+            return await bad()
+        await state.update_data(act="fe_note", amt=n)
+        return await msg.answer("📝 Izoh (nimaga sarflandi) yoki «-»:" + CANCEL)
+    if act == "fe_note":
+        async with Session() as s:
+            async with s.begin():
+                s.add(FinancialRecord(kind="expense", amount=d["amt"], note=None if txt == "-" else txt[:200]))
+        await state.clear()
+        return await msg.answer("✅ Xarajat qo‘shildi.", reply_markup=kb([btn("💹 Moliya", "b:fin")]))
+    if act == "set_cb":
+        n = num(txt)
+        if n is None or not (0 <= n <= 50):
+            return await bad()
+        await set_setting("cashback_pct", n)
+        await state.clear()
+        return await msg.answer(f"✅ Cashback: <b>{n}%</b>", reply_markup=kb([btn("⚙️ Sozlamalar", "b:set")]))

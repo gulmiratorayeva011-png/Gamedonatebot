@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import LargeBinary, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -39,6 +39,7 @@ class Category(Base):
     name_en: Mapped[str] = mapped_column(String(64))
     sort: Mapped[int] = mapped_column(Integer, default=0)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    image_url: Mapped[str | None] = mapped_column(String(256), nullable=True)
 
 
 class Product(Base):
@@ -151,6 +152,7 @@ class PromoCode(Base):
     __tablename__ = "promocodes"
     id: Mapped[int] = _id()
     code: Mapped[str] = mapped_column(String(32), unique=True)
+    kind: Mapped[str] = mapped_column(String(10), default="discount")  # discount | balance
     percent: Mapped[int] = mapped_column(Integer, default=0)
     amount: Mapped[int] = mapped_column(BigInteger, default=0)
     max_uses: Mapped[int] = mapped_column(Integer, default=0)
@@ -270,4 +272,23 @@ class PromoUse(Base):
     id: Mapped[int] = _id()
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     promo_id: Mapped[int] = mapped_column(ForeignKey("promocodes.id"), index=True)
-    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"))
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"), nullable=True)
+
+
+class Media(Base):
+    """Admin yuklagan rasmlar (kategoriya/mahsulot). /media/{id} orqali beriladi."""
+    __tablename__ = "media"
+    id: Mapped[int] = _id()
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    mime: Mapped[str] = mapped_column(String(32), default="image/jpeg")
+    created_at: Mapped[datetime] = _now()
+
+
+class PayCard(Base):
+    """Balans to'ldirish uchun to'lov kartalari (admin boshqaradi)."""
+    __tablename__ = "pay_cards"
+    id: Mapped[int] = _id()
+    number: Mapped[str] = mapped_column(String(32))
+    holder: Mapped[str] = mapped_column(String(64))
+    bank: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)

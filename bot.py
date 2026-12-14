@@ -22,7 +22,8 @@ from database import Session
 from i18n import all_t, loc, money, t
 from models import (Admin, Category, Channel, Order, Payment, Product, Referral, Transaction, User)
 from nickname import check_nickname
-from services import adjust_balance, change_status, check_promo, create_order, get_channel, ref_bonus, resolve_payment
+from services import (adjust_balance, change_status, check_promo, create_order, get_channel, get_ui, list_cards, min_topup,
+                      redeem_promo, ref_bonus, resolve_payment)
 
 log = logging.getLogger("bot")
 router = Router()
@@ -38,6 +39,10 @@ class Buy(StatesGroup):
 
 class Shop(StatesGroup):
     search = State()
+
+
+class Wallet(StatesGroup):
+    promo = State()
 
 
 class Topup(StatesGroup):
@@ -66,17 +71,28 @@ def status_text(lang, st):
     return t(lang, f"st_{st}")
 
 
-def main_menu(lang, admin=False) -> ReplyKeyboardMarkup:
-    rows = [
-        [KeyboardButton(text=t(lang, "menu_shop")), KeyboardButton(text=t(lang, "menu_orders"))],
-        [KeyboardButton(text=t(lang, "menu_wallet")), KeyboardButton(text=t(lang, "menu_profile"))],
-        [KeyboardButton(text=t(lang, "menu_ref")), KeyboardButton(text=t(lang, "menu_help"))],
-    ]
-    last = []
+UI_KEYS = ["shop", "orders", "wallet", "profile", "ref", "help"]
+UI_STYLE_DEFAULT = {"shop": "primary", "orders": "success", "wallet": "success", "profile": "primary", "ref": "danger", "help": "primary"}
+
+
+def mbtn(lang, key, ui, plain=False):
+    """Menyu tugmasi: rang (style) va premium emoji (icon_custom_emoji_id) admin panelda sozlanadi."""
+    kw = {}
+    if not plain:
+        st = ui.get(f"style_{key}", UI_STYLE_DEFAULT.get(key))
+        if st in ("primary", "success", "danger"):
+            kw["style"] = st
+        if ui.get(f"icon_{key}"):
+            kw["icon_custom_emoji_id"] = ui[f"icon_{key}"]
+    return KeyboardButton(text=t(lang, f"menu_{key}"), **kw)
+
+
+async def build_menu(lang, admin=False, plain=False) -> ReplyKeyboardMarkup:
+    ui = {} if plain else await get_ui()
+    m = lambda k: mbtn(lang, k, ui, plain)
+    rows = [[m("shop"), m("orders")], [m("wallet"), m("profile")], [m("ref"), m("help")]]
     if admin:
-        last.append(KeyboardButton(text=t(lang, "menu_admin")))
-    if last:
-        rows.append(last)
+        rows.append([KeyboardButton(text=t(lang, "menu_admin"), **({} if plain else {"style": "primary"}))])
     return ReplyKeyboardMarkup(resize_keyboard=True, keyboard=rows)
 
 
@@ -168,13 +184,18 @@ async def set_app_button(bot: Bot, tg_id: int, lang: str | None):
 async def send_menu(msg: Message, user: User):
     await set_app_button(msg.bot, user.tg_id, user.lang)
     fresh = await get_user(user.tg_id) or user
-    await msg.answer(t(user.lang, "welcome", name=e(user.first_name or ""), bal=money(fresh.balance, user.lang)),
-                     reply_markup=main_menu(user.lang, await is_admin(user.tg_id)))
+    text = t(user.lang, "welcome", name=e(user.first_name or ""), bal=money(fresh.balance, user.lang))
+    admin = await is_admin(user.tg_id)
+    try:
+        await msg.answer(text, reply_markup=await build_menu(user.lang, admin))
+    except Exception as ex:  # masalan premium emoji ID noto'g'ri bo'lsa: oddiy menyuga qaytamiz
+        log.warning("Rangli menyu yuborilmadi, oddiy menyu ishlatildi: %s", ex)
+        await msg.answer(text, reply_markup=await build_menu(user.lang, admin, plain=True))
 
 
 async def send_help(target: Message, user: User):
     kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=t(user.lang, "help_op"), callback_data="sup:start")]])
-    await target.answer(t(user.lang, "help", support=e(config.SUPPORT_USERNAME) or t(user.lang, "not_set")), reply_markup=kb)
+    await target.answer(t(user.lang, "help"), reply_markup=kb)
 
 
 async def notify_referrer(bot: Bot, ref_tg: int, name: str):
@@ -474,8 +495,8 @@ async def show_summary(target: Message, user: User, state: FSMContext, p: Produc
     if disc:
         game += f"🎟 {e(d['promo'])}: −{money(disc, user.lang)}\n"
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=t(user.lang, "confirm"), callback_data=f"ok:{d['token']}"),
-         InlineKeyboardButton(text=t(user.lang, "cancel"), callback_data="abort")],
+        [InlineKeyboardButton(text=t(user.lang, "confirm"), callback_data=f"ok:{d['token']}", style="success"),
+         InlineKeyboardButton(text=t(user.lang, "cancel"), callback_data="abort", style="danger")],
         [InlineKeyboardButton(text=t(user.lang, "promo_btn"), callback_data="promo")],
     ])
     await target.answer(t(user.lang, "summary", name=e(loc(p, "name", user.lang)), qty=qty,
@@ -501,6 +522,14 @@ async def got_promo(msg: Message, user: User, state: FSMContext):
             await state.clear()
             return await msg.answer(t(user.lang, "err_session"))
         _, disc, err = await check_promo(s, user.id, msg.text or "", p.price * d.get("qty", 1))
+    if err == "promo_balance":
+        async with Session() as s2:
+            amount, err2 = await redeem_promo(s2, user.id, msg.text or "")
+        if err2:
+            return await msg.answer(t(user.lang, err2))
+        await msg.answer(t(user.lang, "promo_redeemed", amount=money(amount, user.lang)))
+        await state.set_state(None)
+        return await show_summary(msg, user, state, p)
     if err:
         return await msg.answer(t(user.lang, err))
     await state.update_data(promo=(msg.text or "").strip().upper())
@@ -540,10 +569,10 @@ async def cb_confirm(cb: CallbackQuery, user: User, state: FSMContext, bot: Bot)
 def admin_order_kb(pid: str, status: str) -> InlineKeyboardMarkup | None:
     row = []
     if status == "pending":
-        row.append(InlineKeyboardButton(text="🔄 Jarayonga", callback_data=f"adm:processing:{pid}"))
+        row.append(InlineKeyboardButton(text="🔄 Jarayonga", callback_data=f"adm:processing:{pid}", style="primary"))
     if status in ("pending", "processing"):
-        row.append(InlineKeyboardButton(text="✅ Bajarildi", callback_data=f"adm:done:{pid}"))
-        row.append(InlineKeyboardButton(text="❌ Bekor", callback_data=f"adm:cancelled:{pid}"))
+        row.append(InlineKeyboardButton(text="✅ Bajarildi", callback_data=f"adm:done:{pid}", style="success"))
+        row.append(InlineKeyboardButton(text="❌ Bekor", callback_data=f"adm:cancelled:{pid}", style="danger"))
     return InlineKeyboardMarkup(inline_keyboard=[row]) if row else None
 
 
@@ -726,7 +755,8 @@ async def wallet(msg: Message, user: User, state: FSMContext):
     await state.clear()
     fresh = await get_user(user.tg_id)
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=t(user.lang, "topup"), callback_data="topup")],
+        [InlineKeyboardButton(text=t(user.lang, "topup"), callback_data="topup", style="success")],
+        [InlineKeyboardButton(text=t(user.lang, "wallet_promo"), callback_data="wprm", style="primary")],
         [InlineKeyboardButton(text=t(user.lang, "history"), callback_data="hist")],
     ])
     await msg.answer(t(user.lang, "wallet", bal=money(fresh.balance, user.lang), bonus=money(fresh.bonus_balance, user.lang)), reply_markup=kb)
@@ -743,25 +773,50 @@ async def cb_hist(cb: CallbackQuery, user: User):
     await cb.answer()
 
 
+def fmt_card(c: dict) -> str:
+    n = "".join(ch for ch in c["number"] if ch.isdigit())
+    num = " ".join(n[i:i + 4] for i in range(0, len(n), 4)) or c["number"]
+    return f"<code>{e(num)}</code>\n{e(c['holder'])}" + (f" · {e(c['bank'])}" if c.get("bank") else "")
+
+
 @router.callback_query(F.data == "topup")
 async def cb_topup(cb: CallbackQuery, user: User, state: FSMContext):
-    if not config.CARD_NUMBER:
+    if not await list_cards():
         return await cb.answer(t(user.lang, "topup_no_card"), show_alert=True)
     await state.clear()
     await state.set_state(Topup.amount)
-    await cb.message.answer(t(user.lang, "topup_enter", min=config.MIN_TOPUP))
+    await cb.message.answer(t(user.lang, "topup_enter", min=await min_topup()))
     await cb.answer()
 
 
 @router.message(Topup.amount, ~F.text.startswith("/"))
 async def topup_amount(msg: Message, user: User, state: FSMContext):
     txt = re.sub(r"[\s,]", "", msg.text or "")
-    if not txt.isdigit() or int(txt) < config.MIN_TOPUP or int(txt) > 100_000_000:
-        return await msg.answer(t(user.lang, "topup_bad", min=config.MIN_TOPUP))
+    mn = await min_topup()
+    if not txt.isdigit() or int(txt) < mn or int(txt) > 100_000_000:
+        return await msg.answer(t(user.lang, "topup_bad", min=mn))
+    cards = await list_cards()
     await state.update_data(amount=int(txt))
     await state.set_state(Topup.receipt)
-    await msg.answer(t(user.lang, "topup_card", amount=money(int(txt), user.lang), card=e(config.CARD_NUMBER),
-                       holder=e(config.CARD_HOLDER)))
+    await msg.answer(t(user.lang, "topup_card", amount=money(int(txt), user.lang), card="\n\n".join(fmt_card(c) for c in cards)))
+
+
+@router.callback_query(F.data == "wprm")
+async def cb_wprm(cb: CallbackQuery, user: User, state: FSMContext):
+    await state.clear()
+    await state.set_state(Wallet.promo)
+    await cb.message.answer(t(user.lang, "wallet_promo_enter"))
+    await cb.answer()
+
+
+@router.message(Wallet.promo, ~F.text.startswith("/"))
+async def got_wallet_promo(msg: Message, user: User, state: FSMContext):
+    async with Session() as s:
+        amount, err = await redeem_promo(s, user.id, msg.text or "")
+    if err:
+        return await msg.answer(t(user.lang, err))
+    await state.clear()
+    await msg.answer(t(user.lang, "promo_redeemed", amount=money(amount, user.lang)))
 
 
 @router.message(Topup.receipt, ~F.text.startswith("/"))
@@ -1046,6 +1101,8 @@ def create_bot():
     dp.include_router(router)
     from admin import router as admin_router
     from support import router as support_router
+    from admin2 import router as admin2_router
     dp.include_router(admin_router)
+    dp.include_router(admin2_router)
     dp.include_router(support_router)
     return bot, dp

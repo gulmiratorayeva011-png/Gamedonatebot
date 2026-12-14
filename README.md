@@ -66,3 +66,14 @@ Mini App: `https://DOMEN/app/` · Admin: `https://DOMEN/app/admin.html`
 ## Hali yo'q
 Click/Payme/Uzum avtomatik to'lov, cashback, PDF chek, reyting, avtomatik yetkazib berish, moliyaviy hisobot/CSV, backup,
 admin rollari (hozir barcha adminlar teng huquqli), mahsulot rasmi yuklash.
+
+
+## v3 yangiliklari
+- **Promokod turlari:** chegirma (%) va **balansga pul tushadigan** kod. Balans kodi: Hamyon → «🎟 Promokod kiritish» (bot va Mini App). Har bir foydalanuvchi bir marta, limit majburiy (kamida 1).
+- **To'lov kartalari:** admin panel → 💳 Kartalar (bir nechta karta). Bot va Mini App'dan balans to'ldirish: summa → kartaga o'tkazish → chek rasmi → admin tasdiqlaydi.
+- **Admin panel to'liq:** 🗂 Kategoriyalar (yangi o'yin qo'shish: nom 3 tilda, emoji, rasm), mahsulot nomi/tavsifi/rasmi/o'yin ID turi/max miqdor/o'chirish, 👑 Adminlar, ⚙️ Sozlamalar, 📦 buyurtmalarni filtr va ID bo'yicha qidirish.
+- **Yangi o'yin uchun donat:** Kategoriyalar → ➕, so'ng Mahsulotlar → ➕. O'yin ID kerak bo'lsa «Game ID» turini tanlang (nickname qo'lda tekshiriladi).
+- **Rasmlar:** kategoriya/mahsulot rasmini admin panelda yuklaysiz (bazada saqlanadi, Railway qayta ishga tushsa ham yo'qolmaydi). Rasm yuklanmasa, standart original rasm ko'rsatiladi.
+- **Rangli menyu va premium emoji:** admin panel → 🎨 Menyu dizayni. Rang (🔵🟢🔴) hammada ishlaydi. Premium emoji faqat bot egasida Telegram Premium bo'lsa ishlaydi.
+- Yordam bo'limida admin username ko'rsatilmaydi; faqat operator chat.
+- `aiogram>=3.25` kerak (tugma ranglari uchun).

@@ -1,11 +1,14 @@
 """Mini App uchun API. Barcha so'rovlar Telegram initData imzosi bilan serverda tekshiriladi."""
+import base64
 import hashlib
 import hmac
 import json
+import logging
 import re
 import time
 from urllib.parse import parse_qsl
 
+from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -14,11 +17,12 @@ import bot as botmod
 import botctx
 import config
 from database import Session
-from models import Category, Order, Product, Referral, Transaction, User
+from models import Category, Order, Payment, Product, Referral, Transaction, User
 from nickname import check_nickname
-from services import change_status, create_order, get_stats, ref_bonus
+from services import change_status, create_order, get_stats, list_cards, min_topup, redeem_promo, ref_bonus
 
 router = APIRouter(prefix="/api")
+log = logging.getLogger("api")
 
 
 # ------------------------------------------------------------------ autentifikatsiya
@@ -92,15 +96,16 @@ async def bootstrap(user: User = Depends(current_user)):
         fresh = await s.get(User, user.id)
     return {
         "user": {"name": user.first_name or "—", "tg": user.tg_id, "lang": user.lang, "balance": fresh.balance, "bonus": fresh.bonus_balance},
-        "cats": [{"id": c.id, "s": c.slug, "e": c.emoji, "n": {"uz": c.name_uz, "ru": c.name_ru, "en": c.name_en}} for c in cats],
+        "cats": [{"id": c.id, "s": c.slug, "img": c.image_url, "e": c.emoji, "n": {"uz": c.name_uz, "ru": c.name_ru, "en": c.name_en}} for c in cats],
         "prods": [{"id": p.id, "cat": p.category_id, "n": {"uz": p.name_uz, "ru": p.name_ru, "en": p.name_en},
                    "d": {"uz": p.desc_uz, "ru": p.desc_ru, "en": p.desc_en}, "price": p.price, "stock": p.stock,
-                   "needid": p.requires_game_id, "game": p.game, "min": p.min_qty, "max": p.max_qty, "sold": p.sold_count}
+                   "img": p.image_url, "needid": p.requires_game_id, "game": p.game, "min": p.min_qty, "max": p.max_qty, "sold": p.sold_count}
                   for p in prods],
         "orders": [order_dict(o) for o in orders],
         "hist": [{"type": h.type, "amount": h.amount, "date": dt(h.created_at)} for h in hist],
         "ref": {"link": f"https://t.me/{botctx.username}?start=ref{user.tg_id}", "count": refs, "earned": earned, "bonus": await ref_bonus()},
         "bot": botctx.username,
+        "cards": await list_cards(), "mintop": await min_topup(),
     }
 
 
@@ -261,3 +266,68 @@ async def admin_product(b: ProductIn, _: User = Depends(admin_user)):
             if b.stock is not None:
                 p.stock = b.stock
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ promokod (balansga tushadigan) va balans to'ldirish
+class PromoIn(BaseModel):
+    code: str
+
+
+@router.post("/promo")
+async def redeem(b: PromoIn, user: User = Depends(current_user)):
+    async with Session() as s:
+        amount, err = await redeem_promo(s, user.id, b.code)
+    if err:
+        raise HTTPException(400, err)
+    return {"amount": amount}
+
+
+class TopupIn(BaseModel):
+    amount: int
+    receipt: str  # data:image/jpeg;base64,...
+
+
+@router.post("/topup")
+async def topup(b: TopupIn, user: User = Depends(current_user)):
+    if not botctx.bot:
+        raise HTTPException(503, "send_failed")
+    if b.amount < await min_topup() or b.amount > 100_000_000:
+        raise HTTPException(400, "bad_amount")
+    try:
+        raw = base64.b64decode(b.receipt.split(",", 1)[-1])
+    except Exception:
+        raise HTTPException(400, "bad_receipt")
+    if not raw or len(raw) > 6_000_000:
+        raise HTTPException(400, "bad_receipt")
+    async with Session() as s:
+        async with s.begin():
+            pay = Payment(user_id=user.id, method="card", amount=b.amount)
+            s.add(pay)
+            await s.flush()
+            pid = pay.id
+    markup = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Tasdiqlash", callback_data=f"pay:ok:{pid}", style="success"),
+        InlineKeyboardButton(text="❌ Rad etish", callback_data=f"pay:no:{pid}", style="danger"),
+    ]])
+    cap = (f"💳 To‘lov #{pid} (Mini App)\n👤 {botmod.e(user.first_name)} (@{botmod.e(user.username)}) <code>{user.tg_id}</code>\n"
+           f"💰 {botmod.money(b.amount)}")
+    file_id = None
+    for tg in await botmod.admin_ids():
+        try:
+            if file_id:
+                await botctx.bot.send_photo(tg, file_id, caption=cap, reply_markup=markup)
+            else:
+                m = await botctx.bot.send_photo(tg, BufferedInputFile(raw, "receipt.jpg"), caption=cap, reply_markup=markup)
+                file_id = m.photo[-1].file_id
+        except Exception as ex:
+            log.warning("Chekni adminga yuborib bo'lmadi %s: %s", tg, ex)
+    async with Session() as s:
+        async with s.begin():
+            p = await s.get(Payment, pid)
+            if file_id:
+                p.receipt_file_id = file_id
+            else:
+                p.status = "rejected"  # hech bir adminga yetib bormadi
+    if not file_id:
+        raise HTTPException(502, "send_failed")
+    return {"ok": True, "id": pid}

@@ -5,8 +5,9 @@ from datetime import datetime, timedelta
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
+import config
 from database import Session
-from models import (Channel, Order, Payment, Product, PromoCode, PromoUse, Referral, Setting, Transaction, User)
+from models import (Channel, Order, PayCard, Payment, Product, PromoCode, PromoUse, Referral, Setting, Transaction, User)
 
 DEFAULT_REF_BONUS = 2000
 
@@ -52,6 +53,8 @@ async def check_promo(session, user_id: int, code: str, base: int, lock: bool = 
     if (not pc or (pc.expires_at and pc.expires_at < datetime.utcnow())
             or (pc.max_uses and pc.used >= pc.max_uses)):
         return None, 0, "promo_invalid"
+    if pc.kind == "balance":
+        return None, 0, "promo_balance"  # balansga tushadigan kod: chegirma emas
     used = await session.scalar(select(func.count(PromoUse.id)).where(PromoUse.user_id == user_id, PromoUse.promo_id == pc.id))
     if (used or 0) >= (pc.per_user or 1):
         return None, 0, "promo_used"
@@ -215,3 +218,49 @@ async def get_stats() -> dict:
             "month": await s.scalar(rev(month0)) or 0,
             "total": await s.scalar(select(func.coalesce(func.sum(Order.total), 0)).where(Order.status == "done")) or 0,
         }
+
+
+async def redeem_promo(session, user_id: int, code: str):
+    """Balansga pul tushiradigan promokod. -> (summa|None, xato_kaliti|None). Bir foydalanuvchi limitdan oshib ishlata olmaydi."""
+    async with session.begin():
+        pc = await session.scalar(select(PromoCode).where(
+            PromoCode.code == (code or "").strip().upper(), PromoCode.active.is_(True)).with_for_update())
+        if (not pc or (pc.expires_at and pc.expires_at < datetime.utcnow())
+                or (pc.max_uses and pc.used >= pc.max_uses)):
+            return None, "promo_invalid"
+        if pc.kind != "balance":
+            return None, "promo_discount_only"
+        used = await session.scalar(select(func.count(PromoUse.id)).where(PromoUse.user_id == user_id, PromoUse.promo_id == pc.id))
+        if (used or 0) >= (pc.per_user or 1):
+            return None, "promo_used"
+        row = (await session.execute(
+            update(User).where(User.id == user_id, User.is_banned.is_(False))
+            .values(balance=User.balance + pc.amount).returning(User.balance))).first()
+        if not row:
+            return None, "banned"
+        pc.used += 1
+        session.add(PromoUse(user_id=user_id, promo_id=pc.id, order_id=None))
+        session.add(Transaction(user_id=user_id, type="promo", amount=pc.amount, balance_after=row[0], ref=pc.code))
+        amount = pc.amount
+    return amount, None
+
+
+async def list_cards() -> list[dict]:
+    async with Session() as s:
+        cards = (await s.scalars(select(PayCard).where(PayCard.active.is_(True)).order_by(PayCard.id))).all()
+    out = [{"id": c.id, "number": c.number, "holder": c.holder, "bank": c.bank or ""} for c in cards]
+    if not out and config.CARD_NUMBER:  # eski usul: .env dagi karta
+        out = [{"id": 0, "number": config.CARD_NUMBER, "holder": config.CARD_HOLDER, "bank": ""}]
+    return out
+
+
+async def min_topup() -> int:
+    v = await get_setting("min_topup", "")
+    return int(v) if v.isdigit() and int(v) > 0 else config.MIN_TOPUP
+
+
+async def get_ui() -> dict:
+    """Menyu dizayni sozlamalari: {'style_shop': 'primary', 'icon_shop': '<emoji id>'}"""
+    async with Session() as s:
+        rows = (await s.scalars(select(Setting).where(Setting.key.like("ui\\_%", escape="\\")))).all()
+    return {r.key[3:]: r.value for r in rows}

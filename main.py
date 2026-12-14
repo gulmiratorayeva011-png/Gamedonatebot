@@ -7,11 +7,13 @@ from sqlalchemy import text
 
 import os
 
+from fastapi import HTTPException, Response
 from fastapi.staticfiles import StaticFiles
 
 import botctx
 import config
-from database import engine, init_db
+from database import Session, engine, init_db
+from models import Media
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("main")
@@ -75,6 +77,15 @@ async def health():
 from api import router as api_router  # noqa: E402
 
 app.include_router(api_router)
+
+
+@app.get("/media/{mid}")
+async def media(mid: int):
+    async with Session() as s:
+        m = await s.get(Media, mid)
+    if not m:
+        raise HTTPException(404)
+    return Response(m.data, media_type=m.mime, headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/")

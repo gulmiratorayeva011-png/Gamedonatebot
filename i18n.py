@@ -216,3 +216,27 @@ T["en"].update({
  "popular": "🔥 Popular", "search_btn": "🔎 Search", "search_enter": "🔎 Type a product name:",
  "search_none": "Nothing found.", "search_res": "🔎 Results:",
 })
+
+
+# ---------------------------------------------------------------- v3: promokod-hisob, karta, yordam
+T["uz"].update({
+ "help": "🆘 <b>Yordam</b>\n\n1️⃣ Do‘kondan mahsulot tanlang\n2️⃣ ID kiriting va tasdiqlang\n3️⃣ Balansdan to‘lang\n\nSavolingiz bormi? Operatorga yozing 👇",
+ "topup_card": "💳 <b>{amount}</b> o‘tkazing:\n\n{card}\n\nSo‘ng to‘lov chekining <b>rasmini</b> yuboring.",
+ "wallet_promo": "🎟 Promokod kiritish", "wallet_promo_enter": "🎟 Promokodni yuboring:",
+ "promo_redeemed": "🎉 Promokod qabul qilindi! Balansingizga <b>{amount}</b> qo‘shildi.",
+ "promo_discount_only": "ℹ️ Bu chegirma kodi: xarid paytida «🎟 Promokod» tugmasi orqali kiriting.",
+})
+T["ru"].update({
+ "help": "🆘 <b>Помощь</b>\n\n1️⃣ Выберите товар в магазине\n2️⃣ Введите ID и подтвердите\n3️⃣ Оплатите с баланса\n\nЕсть вопрос? Напишите оператору 👇",
+ "topup_card": "💳 Переведите <b>{amount}</b>:\n\n{card}\n\nЗатем отправьте <b>фото чека</b>.",
+ "wallet_promo": "🎟 Ввести промокод", "wallet_promo_enter": "🎟 Отправьте промокод:",
+ "promo_redeemed": "🎉 Промокод принят! На баланс зачислено <b>{amount}</b>.",
+ "promo_discount_only": "ℹ️ Это код на скидку: введите его при оформлении заказа через «🎟 Промокод».",
+})
+T["en"].update({
+ "help": "🆘 <b>Help</b>\n\n1️⃣ Pick a product in the shop\n2️⃣ Enter your ID and confirm\n3️⃣ Pay from your balance\n\nQuestions? Message an operator 👇",
+ "topup_card": "💳 Transfer <b>{amount}</b>:\n\n{card}\n\nThen send a <b>photo of the receipt</b>.",
+ "wallet_promo": "🎟 Enter promo code", "wallet_promo_enter": "🎟 Send the promo code:",
+ "promo_redeemed": "🎉 Promo code accepted! <b>{amount}</b> was added to your balance.",
+ "promo_discount_only": "ℹ️ This is a discount code: enter it at checkout via «🎟 Promo code».",
+})

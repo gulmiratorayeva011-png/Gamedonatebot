@@ -20,10 +20,16 @@ CATEGORIES = [
     ("steam", "🎮", "Steam", "Steam", "Steam"),
 ]
 
+LOOK = {"roblox": ("Global", "games"), "pubg": ("Global", "games"), "standoff2": ("Global", "games"), "freefire": ("Global", "games"),
+        "brawl": ("Global", "games"), "steam": ("Global", "games"), "stars": ("Telegram", "services"), "premium": ("Telegram", "services"),
+        "gifts": ("GIFTS", "services")}
+
 MIGRATIONS = [
     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS bonus_used BIGINT DEFAULT 0",
     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS promo_code VARCHAR(32)",
     "ALTER TABLE categories ADD COLUMN IF NOT EXISTS image_url VARCHAR(256)",
+    "ALTER TABLE categories ADD COLUMN IF NOT EXISTS badge VARCHAR(16)",
+    "ALTER TABLE categories ADD COLUMN IF NOT EXISTS grp VARCHAR(10) DEFAULT 'games'",
     "ALTER TABLE promocodes ADD COLUMN IF NOT EXISTS kind VARCHAR(10) DEFAULT 'discount'",
     "ALTER TABLE promo_uses ALTER COLUMN order_id DROP NOT NULL",
 ]
@@ -41,6 +47,9 @@ async def init_db():
             for i, (slug, emoji, uz, ru, en) in enumerate(CATEGORIES):
                 if slug not in have:
                     s.add(Category(slug=slug, emoji=emoji, name_uz=uz, name_ru=ru, name_en=en, sort=i))
+            for c in (await s.scalars(select(Category))).all():  # belgi/guruh: faqat bir marta (badge hali belgilanmagan bo'lsa)
+                if c.badge is None and c.slug in LOOK:
+                    c.badge, c.grp = LOOK[c.slug]
             # "Boshqa xizmatlar" kategoriyasi olib tashlandi
             await s.execute(update(Category).where(Category.slug == "other").values(active=False))
             have_admins = {a.tg_id for a in (await s.scalars(select(Admin))).all()}

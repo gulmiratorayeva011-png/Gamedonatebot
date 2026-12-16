@@ -40,6 +40,8 @@ class Category(Base):
     sort: Mapped[int] = mapped_column(Integer, default=0)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     image_url: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    badge: Mapped[str | None] = mapped_column(String(16), nullable=True)  # kartadagi belgi: Global, GIFTS...
+    grp: Mapped[str] = mapped_column(String(10), default="games")  # games | services
 
 
 class Product(Base):

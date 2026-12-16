@@ -1,9 +1,13 @@
 """Admin panel (2-qism): kategoriyalar/o'yinlar, mahsulot nomi/tavsif/rasm, kartalar, adminlar,
 sozlamalar, menyu dizayni (rang + premium emoji), buyurtma qidirish."""
+import asyncio
+import ipaddress
 import logging
 import re
+import socket
 import secrets
 from datetime import datetime, timedelta
+from urllib.parse import urlparse
 
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
@@ -58,16 +62,57 @@ def num(txt: str):
     return int(txt) if re.fullmatch(r"-?\d+", txt) else None
 
 
+ALLOWED_IMG = {"image/jpeg", "image/png", "image/webp", "image/gif"}  # SVG ruxsat etilmaydi (xavfsizlik)
+
+
+async def _public_host(host: str) -> bool:
+    """Ichki tarmoq manzillariga so'rov yuborilmasligi uchun (SSRF himoyasi)."""
+    try:
+        infos = await asyncio.to_thread(socket.getaddrinfo, host, None)
+    except Exception:
+        return False
+    for i in infos:
+        ip = ipaddress.ip_address(i[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            return False
+    return True
+
+
+async def fetch_image(url: str):
+    """To'g'ridan-to'g'ri rasm havolasidan yuklaydi -> (bytes, mime) yoki None."""
+    import httpx
+    async with httpx.AsyncClient(timeout=12, follow_redirects=False, headers={"User-Agent": "Mozilla/5.0"}) as c:
+        for _ in range(4):
+            u = urlparse(url)
+            if u.scheme not in ("http", "https") or not u.hostname or not await _public_host(u.hostname):
+                return None
+            try:
+                r = await c.get(url)
+            except Exception:
+                return None
+            if r.is_redirect and r.headers.get("location"):
+                url = str(httpx.URL(url).join(r.headers["location"]))
+                continue
+            ct = (r.headers.get("content-type") or "").split(";")[0].strip().lower()
+            if r.status_code == 200 and ct in ALLOWED_IMG and 0 < len(r.content) <= 3_000_000:
+                return r.content, ct
+            return None
+    return None
+
+
 async def save_media(bot: Bot, msg: Message):
-    """Yuborilgan rasmni bazaga saqlaydi -> '/media/ID' yoki None."""
-    fid, mime = None, "image/jpeg"
+    """Telefondan yuborilgan rasm YOKI rasm havolasi (https://...jpg) -> bazaga saqlaydi -> '/media/ID' yoki None."""
+    data = mime = None
     if msg.photo:
-        fid = msg.photo[-1].file_id
-    elif msg.document and (msg.document.mime_type or "").startswith("image/") and (msg.document.file_size or 0) < 3_000_000:
-        fid, mime = msg.document.file_id, msg.document.mime_type
-    if not fid:
+        data, mime = (await bot.download(msg.photo[-1].file_id)).read(), "image/jpeg"
+    elif msg.document and (msg.document.mime_type or "") in ALLOWED_IMG and (msg.document.file_size or 0) < 3_000_000:
+        data, mime = (await bot.download(msg.document.file_id)).read(), msg.document.mime_type
+    elif re.match(r"https?://", (msg.text or "").strip()):
+        got = await fetch_image((msg.text or "").strip())
+        if got:
+            data, mime = got
+    if not data:
         return None
-    data = (await bot.download(fid)).read()
     async with Session() as s:
         async with s.begin():
             m = Media(data=data, mime=mime)
@@ -105,10 +150,11 @@ async def cat_card(cid: int):
     if not c:
         return None, None
     text = (f"🗂 <b>{e(c.emoji)} {e(c.name_uz)}</b> (#{c.id})\n🇷🇺 {e(c.name_ru)}\n🇬🇧 {e(c.name_en)}\n"
-            f"🛍 Mahsulotlar: {n}\n🖼 Rasm: {'bor' if c.image_url else 'yo‘q (standart rasm)'}\n👁 {'faol ✅' if c.active else 'yashirin 🚫'}")
+            f"🛍 Mahsulotlar: {n}\n🖼 Rasm: {'bor' if c.image_url else 'yo‘q (standart rasm)'}\n🏷 Belgi: {c.badge or '—'} · 🗂 Guruh: {'Servislar' if c.grp == 'services' else 'O‘yinlar'}\n👁 {'faol ✅' if c.active else 'yashirin 🚫'}")
     return text, kb(
         [btn("📝 Nom", f"b:ce:{cid}:nm"), btn("😀 Emoji", f"b:ce:{cid}:em")],
         [btn("🖼 Rasm", f"b:ce:{cid}:im"), btn("🚫 Yashirish" if c.active else "✅ Ko‘rsatish", f"b:ce:{cid}:tg")],
+        [btn("🏷 Belgi", f"b:ce:{cid}:bd"), btn("🗂 Guruh", f"b:ce:{cid}:gp")],
         [btn("🗑 O‘chirish", f"b:ce:{cid}:del")], [btn("⬅️ Kategoriyalar", "b:cats")])
 
 
@@ -141,6 +187,26 @@ async def cb_cadd(cb: CallbackQuery, state: FSMContext):
     await start_langs(cb, state, "nm_c_new", "📝 Yangi o‘yin/kategoriya nomi")
 
 
+@router.callback_query(F.data.startswith("b:cng:"))
+async def cb_cng(cb: CallbackQuery, state: FSMContext):
+    d = await state.get_data()
+    if d.get("act") != "c_new_group":
+        return await cb.answer("Sessiya tugagan", show_alert=True)
+    names = d["names"]
+    async with Session() as s:
+        async with s.begin():
+            top = await s.scalar(select(func.coalesce(func.max(Category.sort), 0)).select_from(Category))
+            c = Category(slug="c" + secrets.token_hex(3), emoji=d["emoji"], name_uz=names["uz"], name_ru=names["ru"], name_en=names["en"],
+                         sort=(top or 0) + 1, image_url=d.get("url"), badge=d.get("badge") or "", grp=cb.data.split(":")[2])
+            s.add(c)
+            await s.flush()
+            cid = c.id
+    await state.clear()
+    text, markup = await cat_card(cid)
+    await cb.message.answer("✅ Yangi o‘yin/kategoriya qo‘shildi. Endi «🛍 Mahsulotlar → ➕» orqali unga donat mahsulotlarini qo‘shing.\n\n" + text, reply_markup=markup)
+    await cb.answer()
+
+
 @router.callback_query(F.data.startswith("b:ce:"))
 async def cb_ce(cb: CallbackQuery, state: FSMContext):
     _, _, cid, f = cb.data.split(":")
@@ -150,13 +216,17 @@ async def cb_ce(cb: CallbackQuery, state: FSMContext):
     if f == "em":
         return await ask2(cb, state, "c_emoji", "😀 Yangi emoji yuboring (masalan 🎮):", cid=cid)
     if f == "im":
-        return await ask2(cb, state, "c_img", "🖼 Rasm yuboring (olib tashlash uchun «-»):", cid=cid)
-    if f == "tg":
+        return await ask2(cb, state, "c_img", "🖼 Rasm yuboring (telefondan) yoki rasmning to‘g‘ridan-to‘g‘ri havolasini yuboring (https://...jpg). Olib tashlash uchun «-»:", cid=cid)
+    if f == "bd":
+        return await ask2(cb, state, "c_badge", "🏷 Kartadagi belgini yuboring (masalan Global, AVTO, GIFTS). Olib tashlash uchun «-»:", cid=cid)
+    if f in ("tg", "gp"):
         async with Session() as s:
             async with s.begin():
                 c = await s.get(Category, cid)
-                if c:
+                if c and f == "tg":
                     c.active = not c.active
+                elif c:
+                    c.grp = "games" if c.grp == "services" else "services"
         text, markup = await cat_card(cid)
         await cb.message.edit_text(text, reply_markup=markup)
         return await cb.answer("OK")
@@ -184,7 +254,7 @@ async def cb_pe(cb: CallbackQuery, state: FSMContext):
     if f == "ds":
         return await start_langs(cb, state, "ds_p_edit", "🗒 Mahsulot tavsifi (o‘chirish uchun birinchisiga «-»)", pid=pid)
     if f == "im":
-        return await ask2(cb, state, "p_img", "🖼 Mahsulot rasmini yuboring (olib tashlash uchun «-»):", pid=pid)
+        return await ask2(cb, state, "p_img", "🖼 Rasm yuboring (telefondan) yoki rasmning to‘g‘ridan-to‘g‘ri havolasini yuboring (https://...jpg). Olib tashlash uchun «-»:", pid=pid)
     if f == "mx":
         return await ask2(cb, state, "p_maxq", "🔢 Bir buyurtmada eng ko‘p miqdor (1 = faqat bittadan):", pid=pid)
     if f == "gm":
@@ -452,25 +522,25 @@ async def on_input2(msg: Message, state: FSMContext, bot: Bot):
         if not txt or len(txt) > 8:
             return await bad()
         await state.update_data(act="c_new_img", emoji=txt)
-        return await msg.answer("🖼 Rasm yuboring (o‘yin banneri, gorizontal) yoki standart rasm uchun «-»:" + CANCEL)
+        return await msg.answer("🖼 O‘yin rasmini yuboring (kvadrat yoki gorizontal; telefondan yoki https://...jpg havolasi) yoki standart rasm uchun «-»:" + CANCEL)
     if act == "c_new_img":
         url = None
         if txt != "-" or msg.photo or msg.document:
             url = await save_media(bot, msg)
             if not url:
-                return await msg.answer("❌ Rasm yuboring yoki «-» yozing." + CANCEL)
-        names = d["names"]
+                return await msg.answer("❌ Rasm yuboring, to‘g‘ridan-to‘g‘ri rasm havolasini yuboring yoki «-» yozing." + CANCEL)
+        await state.update_data(act="c_new_badge", url=url)
+        return await msg.answer("🏷 Kartadagi belgi (masalan Global, AVTO, GIFTS) yoki «-»:" + CANCEL)
+    if act == "c_new_badge":
+        await state.update_data(act="c_new_group", badge="" if txt == "-" else txt[:16])
+        return await msg.answer("🗂 Qaysi guruhga qo‘shiladi?", reply_markup=kb([btn("🎮 O‘yinlar", "b:cng:games"), btn("🛠 Servislar", "b:cng:services")]))
+    if act == "c_badge":
         async with Session() as s:
             async with s.begin():
-                top = await s.scalar(select(func.coalesce(func.max(Category.sort), 0)).select_from(Category))
-                c = Category(slug="c" + secrets.token_hex(3), emoji=d["emoji"], name_uz=names["uz"], name_ru=names["ru"],
-                             name_en=names["en"], sort=(top or 0) + 1, image_url=url)
-                s.add(c)
-                await s.flush()
-                cid = c.id
+                (await s.get(Category, d["cid"])).badge = "" if txt == "-" else txt[:16]
         await state.clear()
-        text, markup = await cat_card(cid)
-        return await msg.answer("✅ Kategoriya qo‘shildi. Endi «🛍 Mahsulotlar → ➕» orqali unga mahsulot qo‘shing.\n\n" + text, reply_markup=markup)
+        text, markup = await cat_card(d["cid"])
+        return await msg.answer("✅ Saqlandi.\n\n" + text, reply_markup=markup)
 
     # ---- kategoriya emoji / rasm, mahsulot rasmi
     if act == "c_emoji":

@@ -77,6 +77,9 @@ async def health():
 from api import router as api_router  # noqa: E402
 
 app.include_router(api_router)
+from admin_api import router as admin_api_router  # noqa: E402
+
+app.include_router(admin_api_router)
 
 
 @app.get("/media/{mid}")
@@ -85,7 +88,7 @@ async def media(mid: int):
         m = await s.get(Media, mid)
     if not m:
         raise HTTPException(404)
-    return Response(m.data, media_type=m.mime, headers={"Cache-Control": "public, max-age=86400"})
+    return Response(m.data, media_type=m.mime, headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/")

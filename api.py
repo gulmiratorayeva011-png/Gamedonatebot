@@ -101,7 +101,7 @@ async def bootstrap(user: User = Depends(current_user)):
         unread = await s.scalar(select(func.count(Notification.id)).where(Notification.user_id == user.id, Notification.is_read.is_(False))) or 0
     return {
         "user": {"name": user.first_name or "—", "tg": user.tg_id, "lang": user.lang, "balance": fresh.balance, "bonus": fresh.bonus_balance},
-        "cats": [{"id": c.id, "s": c.slug, "img": c.image_url, "e": c.emoji, "n": {"uz": c.name_uz, "ru": c.name_ru, "en": c.name_en}} for c in cats],
+        "cats": [{"id": c.id, "s": c.slug, "img": c.image_url, "b": c.badge or "", "g": c.grp or "games", "e": c.emoji, "n": {"uz": c.name_uz, "ru": c.name_ru, "en": c.name_en}} for c in cats],
         "prods": [{"id": p.id, "cat": p.category_id, "n": {"uz": p.name_uz, "ru": p.name_ru, "en": p.name_en},
                    "d": {"uz": p.desc_uz, "ru": p.desc_ru, "en": p.desc_en}, "price": p.price, "stock": p.stock,
                    "img": p.image_url, "needid": p.requires_game_id, "game": p.game, "min": p.min_qty, "max": p.max_qty, "sold": p.sold_count}
@@ -242,73 +242,6 @@ async def cancel(b: CancelIn, user: User = Depends(current_user)):
         o, err = await change_status(s, b.pid, "cancelled", by_user_id=user.id)
     if err:
         raise HTTPException(400, err)
-    return {"ok": True}
-
-
-# ------------------------------------------------------------------ admin API
-@router.get("/admin/stats")
-async def admin_stats(_: User = Depends(admin_user)):
-    return await get_stats()
-
-
-@router.get("/admin/orders")
-async def admin_orders(status: str = "active", _: User = Depends(admin_user)):
-    q = select(Order).order_by(Order.id.desc()).limit(40)
-    if status == "active":
-        q = q.where(Order.status.in_(["pending", "processing"]))
-    elif status in ("done", "cancelled"):
-        q = q.where(Order.status == status)
-    async with Session() as s:
-        orders = (await s.scalars(q)).all()
-        users = {u.id: u for u in (await s.scalars(select(User).where(User.id.in_([o.user_id for o in orders])))).all()} if orders else {}
-    return [{**order_dict(o), "user": (users[o.user_id].first_name or "") if o.user_id in users else "",
-             "utg": users[o.user_id].tg_id if o.user_id in users else None, "verified": o.nick_verified} for o in orders]
-
-
-class StatusIn(BaseModel):
-    pid: str
-    status: str
-
-
-@router.post("/admin/status")
-async def admin_status(b: StatusIn, _: User = Depends(admin_user)):
-    if b.status not in ("processing", "done", "cancelled") or not botctx.bot:
-        raise HTTPException(400, "bad_status")
-    o, err = await botmod.apply_status(botctx.bot, b.pid, b.status)
-    if err:
-        raise HTTPException(400, err)
-    return {"ok": True, "status": o.status}
-
-
-@router.get("/admin/products")
-async def admin_products(_: User = Depends(admin_user)):
-    async with Session() as s:
-        ps = (await s.scalars(select(Product).order_by(Product.id).limit(200))).all()
-    return [{"id": p.id, "name": p.name_uz, "price": p.price, "stock": p.stock, "active": p.active} for p in ps]
-
-
-class ProductIn(BaseModel):
-    id: int
-    active: bool | None = None
-    price: int | None = None
-    stock: int | None = None
-
-
-@router.post("/admin/product")
-async def admin_product(b: ProductIn, _: User = Depends(admin_user)):
-    if (b.price is not None and b.price <= 0) or (b.stock is not None and b.stock < -1):
-        raise HTTPException(400, "bad_value")
-    async with Session() as s:
-        async with s.begin():
-            p = await s.get(Product, b.id)
-            if not p:
-                raise HTTPException(404, "not_found")
-            if b.active is not None:
-                p.active = b.active
-            if b.price is not None:
-                p.price = b.price
-            if b.stock is not None:
-                p.stock = b.stock
     return {"ok": True}
 
 

@@ -14,7 +14,7 @@ Mini App'ni ochmasdan ham hamma asosiy xizmat oddiy chat orqali ishlaydi.
   - Admin: tur, qiymat, jami limit, bitta foydalanuvchiga necha marta, muddat, yoqish/o'chirish, kim ishlatganini ko'rish.
   - Takroriy foydalanishdan bazada himoyalangan; bonus kod uchun limit majburiy.
 - **Cashback:** admin foiz belgilaydi, bajarilgan buyurtmadan bonus balansga tushadi. Bonus balans xaridda avval ishlatiladi.
-- **Admin panel (botda, tugmalar orqali):** statistika, buyurtmalar, kategoriyalar (yangi o'yin qo'shish), mahsulotlar (nom 3 tilda, tavsif, rasm, narx, zaxira), foydalanuvchilar (balans, ban, xabar), promokodlar, kartalar, kanallar, referal, cashback, ommaviy xabar, murojaatlar, moliya (daromad / xarajat / sof foyda), adminlar, menyu dizayni. Qisqa **Admin Mini App** ham bor (`/app/admin.html`).
+- **Admin panel (botda, tugmalar orqali):** statistika, buyurtmalar, kategoriyalar (yangi o'yin qo'shish), mahsulotlar (nom 3 tilda, tavsif, rasm, narx, zaxira), foydalanuvchilar (balans, ban, xabar), promokodlar, kartalar, kanallar, referal, cashback, ommaviy xabar, murojaatlar, moliya (daromad / xarajat / sof foyda), adminlar, menyu dizayni. **Admin Mini App** (`/app/admin.html`) ham botdagi panel bilan bir xil 15 bo'limga ega: statistika, buyurtmalar (filtr va ID bo'yicha qidirish), kategoriyalar, mahsulotlar (nom/tavsif 3 tilda, rasm, narx, zaxira), foydalanuvchilar (balans, ban, xabar), promokodlar, kartalar, kanallar, referal, ommaviy xabar, murojaatlar (javob berish), menyu rangi, moliya (xarajat qo'shish), adminlar, sozlamalar. Premium emoji faqat botdagi panel orqali qo'yiladi.
 
 ## Kanal xabarlari (qat'iy qoida)
 Kanalga **faqat 4 ta hodisa** yuboriladi, har biri bir martadan (takrorlanmaydi):
@@ -41,6 +41,12 @@ Kanallar admin panel → 📢 Kanallar orqali ulanadi (bot kanalda **admin** bo'
 4. Settings → Networking → **Generate Domain** (Mini App manzili o'zi aniqlanadi).
 5. `/health` da `bot_running: true` bo'lishi kerak. Replika soni 1 bo'lsin.
 6. Botda `/start` → «🛠 Admin panel» → kategoriya va mahsulot qo'shing, kartani va kanallarni ulang.
+
+## Rasmlar
+- Standart rasmlar: original, zamonaviy SVG (`webapp/img`): har bir kategoriya uchun karta va mahsulot (UC, Robux, Stars...) rasmi. Rasmiy o'yin logotiplari/rasmlari **kodga qo'shilmagan** (mualliflik huquqi).
+- O'z rasmingizni qo'yish: Admin panel → 🗂 Kategoriyalar → kategoriya → 🖼 Rasm (telefondan yuboring **yoki** rasmning to'g'ridan-to'g'ri havolasini `https://...jpg` yuboring). Mahsulot rasmi: Mahsulotlar → mahsulot → 🖼 Rasm. Rasm bazada saqlanadi.
+- Yangi o'yin qo'shish: Kategoriyalar → ➕ (nom 3 tilda, emoji, rasm, belgi, guruh), so'ng Mahsulotlar → ➕.
+- Google'dan olingan rasmlarni ishlatish huquqi uchun javobgarlik sizda: ruxsat/litsenziyasini tekshiring.
 
 ## Eslatmalar
 - NFT kategoriyasi standart ro'yxatda **yo'q** (avval siz NFT kerak emas degan edingiz). Kerak bo'lsa: Admin panel → Kategoriyalar → ➕.
